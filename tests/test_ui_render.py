@@ -102,6 +102,34 @@ class HiddenInfoPanelsTest(unittest.TestCase):
                        "42.3/ 60.0L", "slip   +100rpm", "Shift 6800rpm", "█"):
             self.assertIn(needle, text)
 
+    def test_flag_lamps_and_warnings(self):
+        frame = sample_frame()
+        frame.flags_8e = 0x01 | 0x40 | 0x20 | 0x02  # Racing+Handbrake+RevLimit+Paused
+        frame.flags_8f = 0x08 | 0x04  # TCS+ASM
+        frame.tyres["FL"].slip_ratio = 0.80  # locked
+        frame.tyres["RR"].slip_ratio = 1.30  # spinning
+        frame.oil_pressure_bar = 0.5
+        frame.water_temp_c = 125.0
+        frame.fuel_or_charge = 5.0
+        snap = RuntimeState(frame=frame, connected=True,
+                            last_packet_time=time.time())
+        drive = render_text(DriveBlock().render_block(
+            frame, snap, self.cfg, width=100, height=25), width=100)
+        for needle in ("TCS", "ASM", "HB", "REV", "PAUSE"):
+            self.assertIn(needle, drive)
+        tyres = render_text(TyresBlock().render_block(
+            frame, snap, self.cfg, width=100, height=25), width=100)
+        self.assertIn("LOCK", tyres)
+        self.assertIn("SPIN", tyres)
+        power = render_text(PowertrainBlock().render_block(
+            frame, snap, self.cfg, width=100, height=18), width=100)
+        for needle in ("LOW OILP", "HOT", "LOW FUEL"):
+            self.assertIn(needle, power)
+        ref = render_text(ReferenceBlock().render_block(
+            frame, snap, self.cfg, width=200), width=200)
+        self.assertIn("PAUSED", ref)
+        self.assertIn("LIMIT", ref)
+
     def test_stale_panels_are_marked(self):
         # Always-on/stream: old values must not look live.
         for block in (TyresBlock(), DriveBlock(), DynamicsBlock(),

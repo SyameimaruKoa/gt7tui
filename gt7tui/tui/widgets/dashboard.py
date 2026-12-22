@@ -131,6 +131,18 @@ def _center_bar(value: float, limit: float, width: int = 21,
     return t
 
 
+def _lamp(label: str, on: bool, color: str = "yellow") -> Text:
+    """Fixed-width warning lamp: lit with a coloured background, dim when
+    off, so the row never changes shape (stream/always-on friendly)."""
+    if on:
+        return Text(f" {label} ", style=f"bold black on {color}")
+    return Text(f" {label} ", style="grey30")
+
+
+def _flag(frame: TelemetryFrame, which: str, mask: int) -> bool:
+    return bool((frame.flags_8e if which == "8e" else frame.flags_8f) & mask)
+
+
 def _bar_line(label: str, bar: Text, value_text: str,
               label_style: str = "grey70", value_style: str = "white") -> Text:
     t = Text()
@@ -205,6 +217,10 @@ class ReferenceBlock(Static):
         if stale_age is not None:
             t.append(f"■ STALE {stale_age:.1f}s — last values   ",
                      style="bold red")
+        elif _flag(frame, "8e", 0x02):
+            t.append("■ PAUSED   ", style="bold yellow")
+        elif _flag(frame, "8e", 0x04):
+            t.append("■ LOADING   ", style="bold yellow")
         t.append("Gear ", style="grey50")
         t.append(gear, style="bold white")
         if sug != "-" and frame.suggested_gear != frame.gear:
@@ -218,7 +234,13 @@ class ReferenceBlock(Static):
         t.append("  ")
         t.append_text(_hbar(frame.rpm, 0, limit, bar_w,
                             zones=[(warn, "green"), (limit, "yellow"), (1e9, "red")]))
-        t.append(f" shift {warn}", style="grey50")
+        t.append(f" shift {warn} ", style="grey50")
+        if _flag(frame, "8e", 0x20) or frame.rpm >= limit:
+            t.append_text(_lamp("LIMIT", True, "red"))
+        elif frame.rpm >= warn:
+            t.append_text(_lamp("SHIFT", True, "yellow"))
+        else:
+            t.append_text(_lamp("SHIFT", False))
         t.append(f"   Lap {lap}  Pos {pos}", style="grey70")
         if not compact and width >= 170:
             cur = snap.current_lap_time_s if frame.current_lap > 0 else 0.0
@@ -232,7 +254,18 @@ class ReferenceBlock(Static):
 
 
 class TyresBlock(Static):
-    """2x2 wheels, each with temperature / slip / suspension bars."""
+    """2x2 wheels, each with temperature / slip / suspension bars and
+    LOCK / SPIN / HOT lamps (latched briefly for stream viewers)."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._lamp_seen: dict[str, float] = {}
+
+    def _latched(self, name: str, active: bool, now: float) -> bool:
+        if active:
+            self._lamp_seen[name] = now
+            return True
+        return now - self._lamp_seen.get(name, -1e9) < 1.0
 
     def render_block(self, frame: TelemetryFrame | None, snap: RuntimeState,
                      cfg: AppConfig, compact: bool = False,
@@ -262,7 +295,17 @@ class TyresBlock(Static):
             head.append(f"{key} ", style="bold white")
             head.append(f"{roles.get(key, ''):<9}", style="grey70")
             head.append(f"Ø{w.diameter_m * 100:.0f}cm ", style="grey50")
-            head.append(f"{w.speed_kph:5.1f}km/h", style="grey70")
+            head.append(f"{w.speed_kph:5.1f}km/h ", style="grey70")
+            now = time.monotonic()
+            hot = float(cfg.thresholds.get("tyre_temp", {}).get("hot", 110.0))
+            lock = slip is not None and slip <= 0.90 and frame.speed_kph > 20
+            spin = slip is not None and slip >= 1.15 and frame.speed_kph > 20
+            if self._latched(f"{key}LOCK", lock, now):
+                head.append_text(_lamp("LOCK", True, "red"))
+            elif self._latched(f"{key}SPIN", spin, now):
+                head.append_text(_lamp("SPIN", True, "orange3"))
+            elif w.temp_c >= hot:
+                head.append_text(_lamp("HOT", True, "red"))
             temp_line = _bar_line(
                 "temp ", _hbar(w.temp_c, 0, 140, bar_w, zones=_temp_zones(cfg)),
                 f" {w.temp_c:4.0f}°C", value_style=f"bold {_temp_style(w.temp_c, cfg)}")
@@ -520,8 +563,22 @@ class DriveBlock(Static):
         else:
             right.append(Text("Hist   --", style="grey50"))
             right.append(Text(""))
-        shown_flags = ", ".join(f for f in (flags_8e, flags_8f) if f != "-") or "-"
-        right.append(Text.assemble(("Flags  ", "grey50"), (shown_flags, "yellow")))
+        lamps = Text()
+        lamps.append("Flags  ", style="grey50")
+        lamp_defs = [
+            ("TCS", tcs_on, "yellow"),
+            ("ASM", asm_on, "yellow"),
+            ("HB", self._latched("HB", _flag(frame, "8e", 0x40), now), "orange3"),
+            ("REV", self._latched("REV", _flag(frame, "8e", 0x20), now), "red"),
+            ("CLUTCH", _flag(frame, "8e", 0x10), "cyan"),
+            ("LIGHT", _flag(frame, "8f", 0x03), "bright_yellow"),
+            ("NIGHT", _flag(frame, "8e", 0x80), "blue"),
+            ("PAUSE", _flag(frame, "8e", 0x02), "yellow"),
+        ]
+        for label, on, color in lamp_defs:
+            lamps.append_text(_lamp(label, on, color))
+            lamps.append(" ")
+        right.append(lamps)
         right.append(Text(""))
         if frame.energy_recovery is None:
             right.append(Text("Electric -- (no ~ packet / not reported)", style="grey50"))
@@ -719,18 +776,27 @@ class PowertrainBlock(Static):
                   zones=[(1.0, "red"), (2.0, "yellow"), (7.0, "green"),
                          (1e9, "yellow")]),
             f" {frame.oil_pressure_bar:4.1f}bar", value_style="yellow3"))
+        if frame.oil_pressure_bar < 1.0 and frame.rpm > 1000:
+            lines[-1].append(" ")
+            lines[-1].append_text(_lamp("LOW OILP", True, "red"))
         lines.append(_bar_line(
             "OilT   ",
             _hbar(frame.oil_temp_c, 0, 160, bar_w,
                   zones=[(60, "cyan"), (120, "green"), (140, "yellow"),
                          (1e9, "red")]),
             f" {frame.oil_temp_c:4.0f}°C", value_style="yellow3"))
+        if frame.oil_temp_c >= 140:
+            lines[-1].append(" ")
+            lines[-1].append_text(_lamp("HOT", True, "red"))
         lines.append(_bar_line(
             "Water  ",
             _hbar(frame.water_temp_c, 0, 140, bar_w,
                   zones=[(60, "cyan"), (105, "green"), (120, "yellow"),
                          (1e9, "red")]),
             f" {frame.water_temp_c:4.0f}°C", value_style="yellow3"))
+        if frame.water_temp_c >= 120:
+            lines[-1].append(" ")
+            lines[-1].append_text(_lamp("HOT", True, "red"))
         if frame.is_ev:
             cur = snap.ev_last_charge if frame.fuel_or_charge <= 0 and snap.ev_last_charge > 0 else frame.fuel_or_charge
             peak = snap.ev_peak_charge if snap.ev_peak_charge > 0 else cur
@@ -751,6 +817,9 @@ class PowertrainBlock(Static):
                       zones=[(low, "red"), (30, "yellow"), (1e9, "green")]),
                 f" {frame.fuel_or_charge:5.1f}/{cap:5.1f}L  {pct:.0f}%",
                 value_style="bold red" if pct <= low else "green"))
+            if pct <= low:
+                lines[-1].append(" ")
+                lines[-1].append_text(_lamp("LOW FUEL", True, "red"))
         clutch_pct = frame.clutch * 100.0 if frame.clutch <= 1.5 else frame.clutch
         clutch_slip = frame.rpm - frame.rpm_after_clutch
         lines.append(_bar_line(
