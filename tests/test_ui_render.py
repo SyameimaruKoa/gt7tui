@@ -153,6 +153,42 @@ class HiddenInfoPanelsTest(unittest.TestCase):
             self.assertEqual(len(with_frame.splitlines()), len(without.splitlines()))
 
 
+class LayoutAuditTest(unittest.TestCase):
+    """Rendered panels must be exactly their allotted height at every
+    size: extra lines mean content wrapped inside the panel (the layout
+    breakage seen on a real FHD terminal)."""
+
+    def test_no_wrapping_at_any_size(self):
+        cfg = build_config(cli={"mode": "demo"})
+        frame = sample_frame()
+        frame.flags_8e = 0xFF
+        frame.flags_8f = 0x0F
+        frame.tyres["FL"].slip_ratio = 0.80
+        frame.oil_pressure_bar = 0.5
+        frame.fuel_or_charge = 3.0
+        snap = RuntimeState(
+            frame=frame, connected=True, last_packet_time=time.time(),
+            layout_counts={"AWD": 30, "AWD?": 20, "RWD": 40, "FWD": 5,
+                           "COAST": 5},
+            layout_total=100, layout_throttle={"AWD": 2400.0},
+            layout_speed={"AWD": 3600.0}, g_lateral=1.8,
+            g_longitudinal=-1.5)
+        # (terminal width, panel width, drive/tyres height, dynamics/power height)
+        sizes = [(240, 120, 28, 20), (200, 100, 25, 18), (192, 96, 24, 17),
+                 (180, 90, 22, 16), (160, 80, 22, 16), (144, 72, 19, 14),
+                 (120, 60, 17, 12)]
+        for term_w, pw, dh, ph in sizes:
+            blocks = [(ReferenceBlock(), term_w, 3), (TyresBlock(), pw, dh),
+                      (DriveBlock(), pw, dh), (DynamicsBlock(), pw, ph),
+                      (PowertrainBlock(), pw, ph)]
+            for block, w, h in blocks:
+                text = render_text(block.render_block(
+                    frame, snap, cfg, width=w, height=h), width=w)
+                self.assertEqual(
+                    len(text.rstrip("\n").splitlines()), h,
+                    f"{type(block).__name__} wraps at terminal {term_w}")
+
+
 class StatusBarTest(unittest.TestCase):
     def test_stale_is_not_recv(self):
         cfg = build_config(cli={"mode": "live", "ps_ip": "192.168.1.50"})

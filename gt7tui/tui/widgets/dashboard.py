@@ -152,7 +152,12 @@ def _bar_line(label: str, bar: Text, value_text: str,
     return t
 
 
-def _pad_lines(lines: list[Text], target: int) -> list[Text]:
+def _pad_lines(lines: list[Text], target: int,
+               width: int | None = None) -> list[Text]:
+    if width is not None:
+        for line in lines:
+            if line.cell_len > width:
+                line.truncate(width)
     if len(lines) > target:
         return lines[:target]
     return lines + [Text("")] * (target - len(lines))
@@ -230,7 +235,7 @@ class ReferenceBlock(Static):
         # because the shift point is not numeric in game.
         limit = frame.rev_limiter or frame.rev_warning or 8000
         warn = frame.rev_warning or int(limit * 0.92)
-        bar_w = 24 if compact else 36
+        bar_w = 36 if width >= 170 else 24 if width >= 140 else 14
         t.append("  ")
         t.append_text(_hbar(frame.rpm, 0, limit, bar_w,
                             zones=[(warn, "green"), (limit, "yellow"), (1e9, "red")]))
@@ -240,7 +245,7 @@ class ReferenceBlock(Static):
         elif frame.rpm >= warn:
             t.append_text(_lamp("SHIFT", True, "yellow"))
         else:
-            t.append_text(_lamp("SHIFT", False))
+            t.append(" " * 7)  # SHIFT/LIMIT lamp slot, blank when off
         t.append(f"   Lap {lap}  Pos {pos}", style="grey70")
         if not compact and width >= 170:
             cur = snap.current_lap_time_s if frame.current_lap > 0 else 0.0
@@ -249,6 +254,8 @@ class ReferenceBlock(Static):
                 delta = cur - frame.best_lap_ms / 1000.0
                 style = "green" if delta < 0 else "red" if delta > 0 else "white"
                 t.append(f"  Δ{delta:+.3f}s", style=f"bold {style}")
+        if t.cell_len > width - 4:
+            t.truncate(width - 4)
         return _panel(t, title="Reference (in game)",
                       border_style="bold red" if stale_age is not None else "grey50")
 
@@ -275,7 +282,7 @@ class TyresBlock(Static):
         inner_w = max(40, width - 4)
         inner_h = max(8, height - 2)
         if not frame or not frame.tyres:
-            lines = _pad_lines([Text("No tyre data", style="dim")], inner_h)
+            lines = _pad_lines([Text("No tyre data", style="dim")], inner_h, inner_w)
             return _panel(Group(*lines), title=title, border_style="blue")
         roles = tyre_roles(frame, snap.g_lateral, snap.g_longitudinal)
         cell_w = (inner_w - 3) // 2
@@ -293,8 +300,9 @@ class TyresBlock(Static):
             susp_mm = (w.suspension - 0.25) * 1000.0
             head = Text()
             head.append(f"{key} ", style="bold white")
-            head.append(f"{roles.get(key, ''):<9}", style="grey70")
-            head.append(f"Ø{w.diameter_m * 100:.0f}cm ", style="grey50")
+            head.append(f"{roles.get(key, ''):<7}", style="grey70")
+            if cell_w >= 44:
+                head.append(f"Ø{w.diameter_m * 100:.0f}cm ", style="grey50")
             head.append(f"{w.speed_kph:5.1f}km/h ", style="grey70")
             now = time.monotonic()
             hot = float(cfg.thresholds.get("tyre_temp", {}).get("hot", 110.0))
@@ -369,7 +377,7 @@ class TyresBlock(Static):
                 "Balance F-R slip ",
                 _center_bar(front_s - rear_s, 0.2, bal_w, "bright_cyan", warn_at=0.08),
                 f" F{front_s:.3f} R{rear_s:.3f} Δ{front_s - rear_s:+.3f}"))
-        return _stale_panel(_pad_lines(lines, inner_h), title, "blue", stale_age)
+        return _stale_panel(_pad_lines(lines, inner_h, inner_w), title, "blue", stale_age)
 
 
 _LAYOUT_COLORS = {
@@ -417,7 +425,7 @@ class DriveBlock(Static):
         inner_w = max(44, width - 4)
         inner_h = max(10, height - 2)
         if not frame:
-            lines = _pad_lines([Text("No data", style="dim")], inner_h)
+            lines = _pad_lines([Text("No data", style="dim")], inner_h, inner_w)
             return _panel(Group(*lines), title=title, border_style="cyan")
 
         flags_8f = flag_names(frame.flags_8f, FLAG8F_BITS)
@@ -496,15 +504,15 @@ class DriveBlock(Static):
             t = Text()
             t.append(f"{label} ", style="grey70")
             if phys is None:
-                t.append(f"{pedal:5.1f}%  phys -- (needs ~ packet)", style="grey50")
+                t.append(f"{pedal:.0f}%  out -- (~ packet)", style="grey50")
                 self._peak(label, None, now)
             else:
                 diff = phys - pedal
                 style = "bold yellow" if abs(diff) > 2.0 else "grey70"
-                t.append(f"{pedal:5.1f}% → {phys:5.1f}%  Δ{diff:+5.1f}pp", style=style)
+                t.append(f"{pedal:.0f}→{phys:.0f}% Δ{diff:+.0f}pp", style=style)
                 peak = self._peak(label, diff, now)
                 if peak is not None and abs(peak - diff) > 0.5:
-                    t.append(f"  peak {peak:+.0f}pp", style="yellow")
+                    t.append(f" pk{peak:+.0f}", style="yellow")
             if flag:
                 t.append(f"  {flag}", style="bold yellow")
             return t
@@ -525,7 +533,7 @@ class DriveBlock(Static):
         head.append("Layout ", style="grey50")
         head.append(layout, style=f"bold {_LAYOUT_COLORS.get(layout, 'white')}")
         cnt = snap.layout_counts.get(layout, 0)
-        if cnt:
+        if cnt and right_w >= 46:
             avg_thr = snap.layout_throttle.get(layout, 0.0) / cnt
             avg_spd = snap.layout_speed.get(layout, 0.0) / cnt
             head.append(f"  avg thr {avg_thr:.0f}%  avg spd {avg_spd:.0f}km/h", style="grey50")
@@ -559,26 +567,31 @@ class DriveBlock(Static):
                 labels.append(f"{name} {pct * 100:.0f}%")
             right.append(_bar_line("Hist   ", share, f" n={snap.layout_total}",
                                    value_style="grey50"))
-            right.append(Text("       " + "  ".join(labels), style="grey70"))
+            if right_w >= 44:
+                right.append(Text("       " + "  ".join(labels), style="grey70"))
+            else:
+                right.append(Text("       " + " ".join(labels[:3]), style="grey70"))
+                right.append(Text("       " + " ".join(labels[3:]), style="grey70"))
         else:
             right.append(Text("Hist   --", style="grey50"))
             right.append(Text(""))
-        lamps = Text()
-        lamps.append("Flags  ", style="grey50")
-        lamp_defs = [
-            ("TCS", tcs_on, "yellow"),
-            ("ASM", asm_on, "yellow"),
-            ("HB", self._latched("HB", _flag(frame, "8e", 0x40), now), "orange3"),
-            ("REV", self._latched("REV", _flag(frame, "8e", 0x20), now), "red"),
-            ("CLUTCH", _flag(frame, "8e", 0x10), "cyan"),
-            ("LIGHT", _flag(frame, "8f", 0x03), "bright_yellow"),
-            ("NIGHT", _flag(frame, "8e", 0x80), "blue"),
-            ("PAUSE", _flag(frame, "8e", 0x02), "yellow"),
+        lamp_rows = [
+            [("TCS", tcs_on, "yellow"),
+             ("ASM", asm_on, "yellow"),
+             ("HB", self._latched("HB", _flag(frame, "8e", 0x40), now), "orange3"),
+             ("REV", self._latched("REV", _flag(frame, "8e", 0x20), now), "red")],
+            [("CLUTCH", _flag(frame, "8e", 0x10), "cyan"),
+             ("LIGHT", _flag(frame, "8f", 0x03), "bright_yellow"),
+             ("NIGHT", _flag(frame, "8e", 0x80), "blue"),
+             ("PAUSE", _flag(frame, "8e", 0x02), "yellow")],
         ]
-        for label, on, color in lamp_defs:
-            lamps.append_text(_lamp(label, on, color))
-            lamps.append(" ")
-        right.append(lamps)
+        for row_idx, lamp_defs in enumerate(lamp_rows):
+            lamps = Text()
+            lamps.append("Flags  " if row_idx == 0 else "       ", style="grey50")
+            for label, on, color in lamp_defs:
+                lamps.append_text(_lamp(label, on, color))
+                lamps.append(" ")
+            right.append(lamps)
         right.append(Text(""))
         if frame.energy_recovery is None:
             right.append(Text("Electric -- (no ~ packet / not reported)", style="grey50"))
@@ -616,7 +629,7 @@ class DriveBlock(Static):
             if i < len(right):
                 line.append_text(right[i])
             lines.append(line)
-        return _stale_panel(_pad_lines(lines, inner_h), title, "cyan",
+        return _stale_panel(_pad_lines(lines, inner_h, inner_w), title, "cyan",
                             stale_age)
 
 
@@ -631,7 +644,7 @@ class DynamicsBlock(Static):
         inner_w = max(44, width - 4)
         inner_h = max(8, height - 2)
         if not frame:
-            lines = _pad_lines([Text("No data", style="dim")], inner_h)
+            lines = _pad_lines([Text("No data", style="dim")], inner_h, inner_w)
             return _panel(Group(*lines), title=title, border_style="bright_yellow")
 
         # G map on the left, sized to the panel height.
@@ -712,7 +725,7 @@ class DynamicsBlock(Static):
         right.append(Text(
             f"RideH {frame.ride_height_mm:5.0f}mm  road dist {frame.road_plane_distance:+.2f}m",
             style="grey70"))
-        if inner_h >= 13:
+        if inner_h >= 13 and inner_w >= 78:
             vel = frame.velocity_xyz
             speed_ms = math.sqrt(vel.x ** 2 + vel.y ** 2 + vel.z ** 2)
             right.append(Text(
@@ -733,7 +746,7 @@ class DynamicsBlock(Static):
             if i < len(right):
                 line.append_text(right[i])
             lines.append(line)
-        return _stale_panel(_pad_lines(lines, inner_h), title,
+        return _stale_panel(_pad_lines(lines, inner_h, inner_w), title,
                             "bright_yellow", stale_age)
 
 
@@ -748,7 +761,7 @@ class PowertrainBlock(Static):
         inner_w = max(44, width - 4)
         inner_h = max(8, height - 2)
         if not frame:
-            lines = _pad_lines([Text("No data", style="dim")], inner_h)
+            lines = _pad_lines([Text("No data", style="dim")], inner_h, inner_w)
             return _panel(Group(*lines), title=title, border_style="green")
         bar_w = max(10, inner_w - 40)
         lines: list[Text] = []
@@ -776,7 +789,7 @@ class PowertrainBlock(Static):
                   zones=[(1.0, "red"), (2.0, "yellow"), (7.0, "green"),
                          (1e9, "yellow")]),
             f" {frame.oil_pressure_bar:4.1f}bar", value_style="yellow3"))
-        if frame.oil_pressure_bar < 1.0 and frame.rpm > 1000:
+        if frame.oil_pressure_bar < 1.0 and frame.rpm > 1000 and inner_w >= 72:
             lines[-1].append(" ")
             lines[-1].append_text(_lamp("LOW OILP", True, "red"))
         lines.append(_bar_line(
@@ -785,7 +798,7 @@ class PowertrainBlock(Static):
                   zones=[(60, "cyan"), (120, "green"), (140, "yellow"),
                          (1e9, "red")]),
             f" {frame.oil_temp_c:4.0f}°C", value_style="yellow3"))
-        if frame.oil_temp_c >= 140:
+        if frame.oil_temp_c >= 140 and inner_w >= 72:
             lines[-1].append(" ")
             lines[-1].append_text(_lamp("HOT", True, "red"))
         lines.append(_bar_line(
@@ -794,7 +807,7 @@ class PowertrainBlock(Static):
                   zones=[(60, "cyan"), (105, "green"), (120, "yellow"),
                          (1e9, "red")]),
             f" {frame.water_temp_c:4.0f}°C", value_style="yellow3"))
-        if frame.water_temp_c >= 120:
+        if frame.water_temp_c >= 120 and inner_w >= 72:
             lines[-1].append(" ")
             lines[-1].append_text(_lamp("HOT", True, "red"))
         if frame.is_ev:
@@ -817,7 +830,7 @@ class PowertrainBlock(Static):
                       zones=[(low, "red"), (30, "yellow"), (1e9, "green")]),
                 f" {frame.fuel_or_charge:5.1f}/{cap:5.1f}L  {pct:.0f}%",
                 value_style="bold red" if pct <= low else "green"))
-            if pct <= low:
+            if pct <= low and inner_w >= 72:
                 lines[-1].append(" ")
                 lines[-1].append_text(_lamp("LOW FUEL", True, "red"))
         clutch_pct = frame.clutch * 100.0 if frame.clutch <= 1.5 else frame.clutch
@@ -852,7 +865,7 @@ class PowertrainBlock(Static):
         if inner_h >= 12:
             ratios = " ".join(f"{r:.2f}" if r > 0 else "--" for r in frame.gear_ratios)
             lines.append(Text(f"Ratios {ratios}", style="grey50"))
-        return _stale_panel(_pad_lines(lines, inner_h), title, "green",
+        return _stale_panel(_pad_lines(lines, inner_h, inner_w), title, "green",
                             stale_age)
 
 
