@@ -153,6 +153,29 @@ class HiddenInfoPanelsTest(unittest.TestCase):
             self.assertEqual(len(with_frame.splitlines()), len(without.splitlines()))
 
 
+class MotorLatchTest(unittest.TestCase):
+    """Once motors have been shown for a car they stay shown at zero
+    until the car changes (real capture: motors all-zero in 81% of
+    frames, which made the rows flicker to "not reported")."""
+
+    def test_motors_latched_per_car(self):
+        cfg = build_config(cli={"mode": "demo"})
+        snap = RuntimeState(connected=True, last_packet_time=time.time())
+        block = DriveBlock()
+        frame = sample_frame()
+        frame.car_id = 3510
+        frame.motor_outputs = (1.0, 1.0, 0.0, 0.0)
+        text = render_text(block.render_block(frame, snap, cfg, width=96, height=24))
+        self.assertIn("M0", text)
+        frame.motor_outputs = (0.0, 0.0, 0.0, 0.0)  # idle, same car
+        text = render_text(block.render_block(frame, snap, cfg, width=96, height=24))
+        self.assertIn("M0", text)
+        self.assertNotIn("not reported", text)
+        frame.car_id = 9999  # car changed: latch resets
+        text = render_text(block.render_block(frame, snap, cfg, width=96, height=24))
+        self.assertIn("not reported", text)
+
+
 class LayoutAuditTest(unittest.TestCase):
     """Rendered panels must be exactly their allotted height at every
     size: extra lines mean content wrapped inside the panel (the layout

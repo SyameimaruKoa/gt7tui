@@ -400,6 +400,12 @@ class DriveBlock(Static):
         super().__init__(*args, **kwargs)
         self._flag_seen: dict[str, float] = {}
         self._peak_gap: dict[str, tuple[float, float]] = {}
+        # Per-car display latch: once a subsystem has been shown for this
+        # car it stays shown (at zero when idle) until the car changes.
+        # Motors sitting at 0 are still motors, not "not reported".
+        self._latch_car_id: int | None = None
+        self._motors_seen = False
+        self._extended_seen = False
 
     def _latched(self, name: str, active: bool, now: float) -> bool:
         if active:
@@ -593,26 +599,36 @@ class DriveBlock(Static):
                 lamps.append(" ")
             right.append(lamps)
         right.append(Text(""))
-        if frame.energy_recovery is None:
+        if frame.car_id and frame.car_id != self._latch_car_id:
+            self._latch_car_id = frame.car_id
+            self._motors_seen = False
+            self._extended_seen = False
+        if frame.energy_recovery is not None:
+            self._extended_seen = True
+        if frame.motor_outputs is not None and any(
+                abs(v) > 1e-4 for v in frame.motor_outputs):
+            self._motors_seen = True
+        if frame.energy_recovery is None and not self._extended_seen:
             right.append(Text("Electric -- (no ~ packet / not reported)", style="grey50"))
             right.append(Text("Motors --", style="grey50"))
         else:
-            er = _clamp(frame.energy_recovery, -1.0, 1.0)
+            er = _clamp(frame.energy_recovery or 0.0, -1.0, 1.0)
             label = "ASSIST" if er > 0.05 else "REGEN" if er < -0.05 else "idle"
             color = "bright_green" if er > 0.05 else "bright_cyan" if er < -0.05 else "grey70"
             right.append(_bar_line(
                 "Elec   ", _center_bar(er, 1.0, bar_w, color),
                 f" {label} {er:+.2f}", value_style=f"bold {color}"))
-            if frame.engine_output is not None:
-                right.append(_bar_line(
-                    "Engine ", _center_bar(frame.engine_output, 1.0, bar_w, "orange3"),
-                    f" {frame.engine_output:+.2f}", value_style="orange3"))
-            if frame.motor_outputs is not None and any(abs(v) > 1e-4 for v in frame.motor_outputs):
-                for i, v in enumerate(frame.motor_outputs):
+            engine = frame.engine_output or 0.0
+            right.append(_bar_line(
+                "Engine ", _center_bar(engine, 1.0, bar_w, "orange3"),
+                f" {engine:+.2f}", value_style="orange3"))
+            if self._motors_seen:
+                motors = frame.motor_outputs or (0.0, 0.0, 0.0, 0.0)
+                for i, v in enumerate(motors):
                     right.append(_bar_line(
                         f"M{i}     ", _center_bar(v, 1.0, bar_w, "bright_cyan"),
                         f" {v:+.2f}", value_style="bright_cyan"))
-                right.append(Text(f"Motors sum {sum(frame.motor_outputs):+.2f}",
+                right.append(Text(f"Motors sum {sum(motors):+.2f}",
                                   style="grey70"))
             else:
                 right.append(Text("Motors -- (not reported)", style="grey50"))
