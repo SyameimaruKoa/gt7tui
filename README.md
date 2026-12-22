@@ -9,11 +9,11 @@ Receives GT7 UDP telemetry, decodes packets (Salsa20 + struct offsets), and disp
 - Modes: `--live <PS4_IP>`, `--replay <file>`, `--demo` (no PS4 needed)
 - `--record <file>` saves all UDP communication (telemetry + heartbeats, timestamps + direction) as `*.gt7cap` v2
 - Heartbeat types selectable: `A` (0x128), `B` (0x13C), `~` (0x158, default) — each has a different XOR key and packet size
-- Dashboard: tachometer (rev-limiter scale), speedometer, pedals with TCS/ABS intervention, lap/timing, drive-layout statistics, tyres, HV battery, 2D G map + steering
+- Overview (hidden-in-game first): per-wheel tyre temp/slip/Δspeed/suspension and balance, driven-axle layout + history, pedal vs physical output (TCS/ASM intervention), motor assist/regen + individual motors, steering angle/rate, sway/heave/surge, and numeric boost, oil pressure/temp, water temp, fuel/charge, clutch slip, gear ratios, shift/limit rpm. Speed/gear/rpm/lap — already on the game HUD — are a one-line reference strip.
 - Detail: session, gearing (9/10-speed aware), dynamics, flags with names, identified vs unknown fields
-- Responsive layout: wide (2 columns 1:2), compact (2 columns 1:1), tiny (<80 cols, single column)
+- Responsive layout: two balanced columns at >=110 cols (compact <130, wide <180, ultra >=180), single scrolling column below 110 cols; overview fits without scrolling at 120x36 and up
 - Config: `gt7tui.json` for thresholds, colors, heartbeat, and per-car drive layouts
-- Keyboard: `q` quit, `r` reconnect, `1/2/3` tabs, `?` help
+- Keyboard: `q` quit, `r` reconnect, `1` Overview / `2` Tyres / `3` Detail, `?` help, `Esc` close help
 
 ## Requirements
 - Python **3.11+**
@@ -110,7 +110,7 @@ Optional fixed-path `./gt7tui.json`; priority `defaults < file < CLI`.
 ## Troubleshooting
 - **WAIT / no data**: check PS4 IP, same LAN, GT7 on track, UDP 33740/33739 reachability.
 - **Extended fields empty**: use `--heartbeat ~` (default) when recording/live; `A` packets lack extensions.
-- **Small terminal**: layout switches automatically; below 80 columns panels stack in one scrollable column.
+- **Small terminal**: layout switches automatically; below 110 columns panels stack in one scrollable column.
 
 ## License
 GPL-3.0-or-later. See `LICENSE`.

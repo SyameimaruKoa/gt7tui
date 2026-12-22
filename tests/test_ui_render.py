@@ -1,0 +1,154 @@
+from __future__ import annotations
+
+import io
+import time
+import unittest
+
+from rich.console import Console
+
+from gt7tui.config import build_config
+from gt7tui.core.decoder import TelemetryFrame, TyreWheel
+from gt7tui.core.state import RuntimeState
+from gt7tui.tui.app import GT7App
+from gt7tui.tui.widgets.dashboard import (
+    DriveBlock,
+    DynamicsBlock,
+    PowertrainBlock,
+    ReferenceBlock,
+    TyresBlock,
+    _gear_text,
+)
+from gt7tui.tui.widgets.status import StatusBar
+
+
+def render_text(renderable, width: int = 90) -> str:
+    console = Console(file=io.StringIO(), width=width, legacy_windows=False)
+    console.print(renderable)
+    return console.file.getvalue()
+
+
+def sample_frame() -> TelemetryFrame:
+    tyre = lambda temp, slip: TyreWheel(
+        temp_c=temp, diameter_m=0.64, speed_kph=100.0 * slip,
+        slip_ratio=slip, suspension=0.24,
+    )
+    return TelemetryFrame(
+        packet_id=42, current_lap=2, total_laps=5, best_lap_ms=90000,
+        last_lap_ms=90120, position=3, total_positions=16, car_id=1234,
+        throttle=80.0, brake=0.0, clutch=0.0, clutch_engaged=1.0,
+        rpm=6500.0, rpm_after_clutch=6400.0, speed_kph=100.0,
+        gear=10, suggested_gear=9, boost_kpa=82.0, has_turbo=True,
+        rev_warning=6800, rev_limiter=7400, est_top_speed=265,
+        fuel_capacity=60.0, fuel_or_charge=42.3, is_ev=False,
+        oil_temp_c=102.0, water_temp_c=91.0, oil_pressure_bar=4.8,
+        ride_height_mm=110.0,
+        tyres={"FL": tyre(92, 1.01), "FR": tyre(93, 1.02),
+               "RL": tyre(88, 1.06), "RR": tyre(89, 1.07)},
+        gear_ratios=[3.2, 2.1, 1.6, 1.3, 1.1, 0.95, 0.85, 0.78],
+        gear_ratio_unknown=4.1,
+        wheel_rotation_rad=0.42, steering_rate=0.8,
+        sway=12.0, heave=1.0, surge=-8.0,
+        throttle_filtered=160, brake_filtered=0,
+        car_type=1, energy_recovery=0.42, engine_output=0.87,
+        energy_recovery_flag=1, motor_outputs=(0.1, 0.1, 0.3, 0.3),
+        packet_expansion="0x158", flags_8e=0x01, flags_8f=0x08,
+    )
+
+
+class GearTextTest(unittest.TestCase):
+    def test_all_gears(self):
+        self.assertEqual([_gear_text(g) for g in (0, 1, 8, 9, 10, 15)],
+                         ["R", "1", "8", "9", "10", "N"])
+
+
+class HiddenInfoPanelsTest(unittest.TestCase):
+    def setUp(self):
+        self.cfg = build_config(cli={"mode": "demo"})
+        self.frame = sample_frame()
+        self.snap = RuntimeState(
+            frame=self.frame, connected=True, last_packet_time=time.time(),
+            layout_counts={"AWD?": 40, "RWD": 60}, layout_total=100,
+        )
+
+    def test_reference_is_one_line_context(self):
+        text = render_text(ReferenceBlock().render_block(self.frame, self.snap, self.cfg))
+        self.assertIn("Gear 10", text)
+        self.assertIn("100 km/h", text)
+
+    def test_tyres_show_temp_slip_delta_suspension(self):
+        text = render_text(TyresBlock().render_block(self.frame, self.snap, self.cfg))
+        for needle in ("92°C", "slip 1.01", "+1.0km/h", "susp   -10mm", "Balance"):
+            self.assertIn(needle, text)
+
+    def test_drive_shows_layout_intervention_electric(self):
+        text = render_text(DriveBlock().render_block(self.frame, self.snap, self.cfg))
+        for needle in ("Layout", "F slip 1.015", "History", "phys", "TCS", "ASSIST", "Motors"):
+            self.assertIn(needle, text)
+
+    def test_dynamics_shows_steering_degrees(self):
+        text = render_text(DynamicsBlock().render_block(self.frame, self.snap, self.cfg))
+        self.assertIn("Steer    +24°", text)
+        self.assertIn("RideH   110mm", text)
+
+    def test_powertrain_shows_numeric_hidden_values(self):
+        text = render_text(PowertrainBlock().render_block(self.frame, self.snap, self.cfg))
+        for needle in ("+82.0kPa", "Oil  4.8bar   102°C", "Water    91°C",
+                       "Fuel  42.3/ 60.0L", "slip   +100rpm", "Shift 6800rpm"):
+            self.assertIn(needle, text)
+
+    def test_no_frame_panels_keep_fixed_height(self):
+        empty = RuntimeState()
+        for block in (TyresBlock(), DriveBlock(), DynamicsBlock(), PowertrainBlock()):
+            with_frame = render_text(block.render_block(self.frame, self.snap, self.cfg))
+            without = render_text(block.render_block(None, empty, self.cfg))
+            self.assertEqual(len(with_frame.splitlines()), len(without.splitlines()))
+
+
+class StatusBarTest(unittest.TestCase):
+    def test_stale_is_not_recv(self):
+        cfg = build_config(cli={"mode": "live", "ps_ip": "192.168.1.50"})
+        snap = RuntimeState(frame=sample_frame(), connected=True,
+                            last_packet_time=time.time() - 9.0, source="live")
+        text = StatusBar().render_text(snap, cfg).plain
+        self.assertIn("STALE", text)
+        self.assertNotIn("RECV", text)
+
+    def test_fresh_recv_and_drop_only_when_present(self):
+        cfg = build_config(cli={"mode": "live", "ps_ip": "192.168.1.50"})
+        snap = RuntimeState(frame=sample_frame(), connected=True,
+                            last_packet_time=time.time(), source="live")
+        text = StatusBar().render_text(snap, cfg).plain
+        self.assertIn("RECV", text)
+        self.assertNotIn("DROP", text)
+        self.assertNotIn("PKT", text)
+
+
+class AppModesTest(unittest.IsolatedAsyncioTestCase):
+    async def test_demo_tabs_help_and_sizes(self):
+        for width, height in ((160, 45), (120, 36), (80, 30)):
+            cfg = build_config(cli={"mode": "demo"})
+            app = GT7App(cfg)
+            async with app.run_test(size=(width, height)) as pilot:
+                await pilot.pause(0.5)
+                tabs = app.query_one("#main-tabs")
+                self.assertEqual(tabs.active, "tab-dashboard")
+                if width >= 120:
+                    dashboard = app.query_one("#dashboard-root")
+                    self.assertEqual(dashboard.max_scroll_y, 0,
+                                     f"overview scrolls at {width}x{height}")
+                if width != 160:
+                    continue
+                for key, tab in (("2", "tab-tyres"), ("3", "tab-detail"), ("1", "tab-dashboard")):
+                    await pilot.press(key)
+                    await pilot.pause(0.2)
+                    self.assertEqual(tabs.active, tab)
+                await pilot.press("?")
+                await pilot.pause(0.1)
+                self.assertTrue(app.query_one("#help-panel").display)
+                await pilot.press("escape")
+                await pilot.pause(0.1)
+                self.assertFalse(app.query_one("#help-panel").display)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -24,7 +24,7 @@ def build_parser() -> argparse.ArgumentParser:
             "--record <file> can be used with --live to save raw UDP packets for later replay.\n"
             "Configuration file (optional): ./gt7tui.json (fixed path, JSON).\n"
             "Priority: defaults < gt7tui.json < CLI options.\n"
-            "Keys: q quit, r reconnect (live), 1/2/3 or tab switch views, ? help."
+            "Keys: q quit, r reconnect (live), 1 Overview / 2 Tyres / 3 Detail, ? help, Esc close help."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

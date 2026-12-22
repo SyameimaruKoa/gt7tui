@@ -9,6 +9,10 @@ from .decoder import TelemetryFrame, TyreWheel, Vector3
 from .state import StateStore
 
 
+def _clamp_byte(percent: float) -> int:
+    return int(max(0.0, min(100.0, percent)) / 100.0 * 255.0)
+
+
 class DemoSource:
     def __init__(self, store: StateStore, refresh_hz: float = 20.0) -> None:
         self.store = store
@@ -72,12 +76,11 @@ class DemoSource:
                 temp = temp_base + 12.0 * math.sin(phase + slip_bias) + 4.0 * (throttle / 100.0)
                 slip = 1.0 + 0.03 * abs(math.sin(phase + slip_bias)) + (0.12 if brake_pct > 60 else 0.0)
                 diam = 0.64
-                ang = speed / 3.6 / max(diam, 0.1)
-                susp = 0.05 + 0.02 * math.sin(phase * 1.7 + slip_bias)
+                susp = 0.25 + 0.02 * math.sin(phase * 1.7 + slip_bias)
                 return TyreWheel(
                     temp_c=temp,
                     diameter_m=diam,
-                    speed_kph=abs(3.6 * diam * ang),
+                    speed_kph=speed * slip,
                     slip_ratio=slip,
                     suspension=susp,
                 )
@@ -124,13 +127,35 @@ class DemoSource:
                 position_xyz=Vector3(100.0 * math.cos(phase), 5.0, 100.0 * math.sin(phase)),
                 velocity_xyz=Vector3(speed / 3.6 * math.cos(phase), 0.0, speed / 3.6 * math.sin(phase)),
                 rotation_pyr=Vector3(0.01, phase, 0.02 * math.sin(phase)),
-                angular_velocity_xyz=Vector3(0.0, 0.1, 0.0),
+                angular_velocity_xyz=Vector3(0.0, 0.3 * math.sin(phase), 0.0),
                 north_south=0.0,
-                flags_8e=0,
-                flags_8f=0,
+                # Extended (~ packet) fields, so the demo exercises the
+                # hidden-in-game panels instead of showing "--".
+                wheel_rotation_rad=0.6 * math.sin(phase),
+                steering_rate=0.8 * math.cos(phase),
+                sway=18.0 * math.sin(phase),
+                heave=3.0 * math.sin(phase * 3.0),
+                surge=14.0 * math.cos(phase),
+                throttle_filtered=int(_clamp_byte(throttle * 0.82 if throttle > 70 else throttle)),
+                brake_filtered=int(_clamp_byte(brake_pct * 0.88 if brake_pct > 60 else brake_pct)),
+                throttle_actuated=int(_clamp_byte(throttle * 0.82 if throttle > 70 else throttle)),
+                brake_actuated=int(_clamp_byte(brake_pct * 0.88 if brake_pct > 60 else brake_pct)),
+                car_type=1,
+                energy_recovery=0.55 * math.sin(phase) - (0.45 if brake_pct > 30 else 0.0),
+                engine_output=0.8 * (throttle / 100.0),
+                energy_recovery_flag=1,
+                motor_outputs=(
+                    0.25 * max(0.0, math.sin(phase)),
+                    0.25 * max(0.0, math.sin(phase)),
+                    0.45 * max(0.0, math.sin(phase)),
+                    0.45 * max(0.0, math.sin(phase)),
+                ),
+                packet_expansion="0x158",
+                flags_8e=0x01,
+                flags_8f=(0x08 if throttle > 70 else 0) | (0x04 if brake_pct > 60 else 0),
                 flags_93=0,
                 unknown_floats={},
-                raw_len=296,
+                raw_len=344,
             )
             self.store.mark_packet()
             self.store.update_frame(frame)
