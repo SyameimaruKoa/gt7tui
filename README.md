@@ -9,9 +9,10 @@ Receives GT7 UDP telemetry, decodes packets (Salsa20 + struct offsets), and disp
 - Modes: `--live <PS4_IP>`, `--replay <file>`, `--demo` (no PS4 needed)
 - `--record <file>` saves all UDP communication (telemetry + heartbeats, timestamps + direction) as `*.gt7cap` v2
 - Heartbeat types selectable: `A` (0x128), `B` (0x13C), `~` (0x158, default) — each has a different XOR key and packet size
-- Overview (hidden-in-game first): per-wheel tyre temp/slip/Δspeed/suspension and balance, driven-axle layout + history, pedal vs physical output (TCS/ASM intervention), motor assist/regen + individual motors, steering angle/rate, sway/heave/surge, and numeric boost, oil pressure/temp, water temp, fuel/charge, clutch slip, gear ratios, shift/limit rpm. Speed/gear/rpm/lap — already on the game HUD — are a one-line reference strip.
+- Overview (hidden-in-game first, everything on one screen, thick block bars with numeric values on every bar): vertical THR/BRK pedals with input vs physical output side by side — the intervention gap is coloured and TCS/ASM flags plus peak gap latch briefly — driven-axle layout + history share bar, motor assist/regen + individual motors, per-wheel tyre temp/slip/suspension bars (temperature/danger zone colours) and balance, G map with steering angle/rate and sway/heave/surge centre bars, and boost, oil pressure/temp, water temp, fuel/charge, clutch and rpm bars. Speed/gear/rpm/lap — already on the game HUD — are a one-line reference strip.
+- Stream / always-on: `--stream` shows the overview only (no tab bar or footer; the RECV/STALE/DEMO status line stays), fixed layout that never jumps, black background for capture contrast, and stale feeds dim every panel with a red `STALE <age>` title instead of freezing old values as if live.
 - Detail: session, gearing (9/10-speed aware), dynamics, flags with names, identified vs unknown fields
-- Responsive layout: two balanced columns at >=110 cols (compact <130, wide <180, ultra >=180), single scrolling column below 110 cols; overview fits without scrolling at 120x36 and up
+- Responsive layout: two balanced columns at >=110 cols (compact <130, wide <180, ultra >=180), single scrolling column below 110 cols; bars scale to the terminal (designed for a fullscreen FHD terminal); overview fits without scrolling at 120x36 and up
 - Config: `gt7tui.json` for thresholds, colors, heartbeat, and per-car drive layouts
 - Keyboard: `q` quit, `r` reconnect, `1` Overview / `2` Tyres / `3` Detail, `?` help, `Esc` close help
 

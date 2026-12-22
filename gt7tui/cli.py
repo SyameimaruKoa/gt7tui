@@ -19,7 +19,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  python -m gt7tui --live 192.168.1.50\n"
             "  python -m gt7tui --live 192.168.1.50 --record capture.gt7cap\n"
             "  python -m gt7tui --replay capture.gt7cap\n"
-            "  python -m gt7tui --demo\n\n"
+            "  python -m gt7tui --demo\n  python -m gt7tui --live 192.168.1.50 --stream\n\n"
             "Modes are exclusive: --live <PS4_IP>, --demo, or --replay <file>.\n"
             "--record <file> can be used with --live to save raw UDP packets for later replay.\n"
             "Configuration file (optional): ./gt7tui.json (fixed path, JSON).\n"
@@ -40,6 +40,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--heartbeat", choices=["A", "B", "~"], default=None, help="Heartbeat type: A=0x128, B=0x13C, ~=0x158 (default: ~)")
     parser.add_argument("--timeout", type=float, default=None, help="UDP receive timeout seconds (default: 10.0)")
     parser.add_argument("--refresh-hz", type=float, default=None, help="UI refresh rate upper bound in Hz (default: 20.0)")
+    parser.add_argument("--stream", action="store_true", help="Stream/always-on mode: overview only, no tab bar or footer, fixed layout")
     parser.add_argument("--version", action="store_true", help="Show version and exit")
     return parser
 
@@ -80,6 +81,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "record_path": args.record_path,
         "replay_path": args.replay_path,
         "replay_speed": args.speed,
+        "stream": True if args.stream else None,
     }
     file_cfg = load_file_config()
     cfg = build_config(file_cfg=file_cfg, cli=cli)

@@ -20,6 +20,16 @@ class GT7App(App):
     CSS = """
     Screen {
         layout: vertical;
+        background: black;
+        color: white;
+    }
+    /* Stream/always-on: no tab bar, no footer; the status line stays so
+       RECV/STALE/DEMO is always visible to viewers. */
+    .stream Footer {
+        display: none;
+    }
+    .stream Tabs {
+        display: none;
     }
     #status {
         height: 1;
@@ -40,17 +50,41 @@ class GT7App(App):
         height: 1fr;
         overflow-y: auto;
     }
-    /* Overview: hidden-in-game information first, two balanced columns. */
+    /* Overview: everything on one screen. Pedals/intervention/drive/
+       electric is the biggest panel; bars scale to the terminal. */
+    #block-reference {
+        height: 3;
+    }
     #dash-cols {
-        height: auto;
+        height: 1fr;
         layout: horizontal;
     }
     .tiny #dash-cols {
         layout: vertical;
+        height: auto;
     }
     .dash-col {
-        height: auto;
+        height: 1fr;
         width: 1fr;
+    }
+    .tiny .dash-col {
+        height: auto;
+    }
+    #block-tyres {
+        height: 3fr;
+    }
+    #block-dynamics {
+        height: 2fr;
+    }
+    #block-drive {
+        height: 3fr;
+    }
+    #block-powertrain {
+        height: 2fr;
+    }
+    .tiny #block-tyres, .tiny #block-dynamics,
+    .tiny #block-drive, .tiny #block-powertrain {
+        height: auto;
     }
     TyresPane Horizontal {
         height: auto;
@@ -137,6 +171,8 @@ class GT7App(App):
         self.status_bar = StatusBar(id="status")
         yield self.status_bar
         show = self.config.show or {}
+        if self.config.stream:
+            show = {"dashboard": True, "tyres": False, "detail": False}
         panes = []
         if show.get("dashboard", True):
             panes.append("tab-dashboard")
@@ -165,6 +201,8 @@ class GT7App(App):
         yield Footer()
 
     def on_mount(self) -> None:
+        if self.config.stream:
+            self.screen.add_class("stream")
         self.title = "gt7tui"
         sub = f"mode={self.config.mode}"
         if self.config.record_path:
@@ -287,8 +325,9 @@ class GT7App(App):
         if self._help_visible:
             self._help_widget.update(
                 "[b]Keys[/b]  q: quit  r: reconnect(live)  1: Overview  2: Tyres  3: Detail  ?: help  Esc: close\n"
-                "[b]Overview[/b] values the game HUD does not show (or not numerically) first; "
-                "speed/gear/rpm are a one-line reference.\n"
+                "[b]Overview[/b] hidden-in-game values as thick bars with numbers; "
+                "pedals/intervention/drive/electric is the biggest panel.\n"
+                "[b]Stream[/b] --stream: overview only, no tabs/footer; stale feeds dim with STALE age.\n"
                 "[b]Modes[/b] --live <PS4_IP> [--record file]  --replay <file> [--speed N]  --demo\n"
                 "[b]Config[/b] ./gt7tui.json (fixed path, optional)   [b]Ports[/b] recv 33740 / send 33739"
             )

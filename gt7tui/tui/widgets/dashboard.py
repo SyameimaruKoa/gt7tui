@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import time
 
 from rich import box
 from rich.console import Group
@@ -22,10 +23,24 @@ from ...core.decoder import (
 )
 from ...core.state import RuntimeState
 
+# Thick block bars: full blocks for the filled part, light shade for the
+# track, eighth-blocks for the fractional edge so motion stays smooth.
+_PARTIAL = " ▏▎▍▌▋▊▉"
+
 
 def _panel(*args, **kwargs):
     kwargs.setdefault("box", box.SQUARE)
     return Panel(*args, **kwargs)
+
+
+def _stale_panel(lines, title: str, border_style: str,
+                 stale_age: float | None):
+    """Always-on/stream safety: old values must never look live. When the
+    feed stops, panels dim and the title carries the age."""
+    if stale_age is None:
+        return _panel(Group(*lines), title=title, border_style=border_style)
+    return _panel(Group(*lines), title=f"{title} — STALE {stale_age:.0f}s",
+                  border_style="bold red", style="dim")
 
 
 def _fmt_lap(ms: int) -> str:
@@ -59,36 +74,95 @@ def _clamp(x: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, x))
 
 
-def _center_bar(value: float, limit: float, width: int = 21, color: str = "cyan") -> Text:
-    limit = max(1e-6, limit)
-    ratio = _clamp(value / limit, -1.0, 1.0)
-    mid = width // 2
-    pos = _clamp(mid + int(round(ratio * (mid - 1))), 0, width - 1)
+def _hbar(value: float, lo: float, hi: float, width: int,
+          style: str = "cyan",
+          zones: list[tuple[float, str]] | None = None) -> Text:
+    """Thick horizontal bar. zones: [(upper_value, style), ...] colour the
+    filled part by the value range each cell falls in (temperature bands,
+    danger ranges), so the band is visible before the value reaches it."""
+    width = max(4, width)
+    ratio = _clamp((value - lo) / max(1e-9, hi - lo), 0.0, 1.0)
+    filled = ratio * width
+    full = int(filled)
+    frac = filled - full
     t = Text()
-    t.append("[", style="grey50")
     for i in range(width):
-        if i == pos:
-            t.append("●", style=f"bold {color}")
-        elif i == mid:
-            t.append("┼", style="white")
-        elif (mid < i <= pos) or (pos <= i < mid):
-            t.append("━", style=color)
+        cell_value = lo + (i + 0.5) / width * (hi - lo)
+        cell_style = style
+        if zones:
+            for upper, zone_style in zones:
+                if cell_value <= upper:
+                    cell_style = zone_style
+                    break
+            else:
+                cell_style = zones[-1][1]
+        if i < full:
+            t.append("█", style=cell_style)
+        elif i == full and frac > 0.06:
+            t.append(_PARTIAL[min(7, int(frac * 8))], style=cell_style)
         else:
-            t.append("·", style="grey30")
-    t.append("]", style="grey50")
+            t.append("░", style="grey30")
     return t
 
 
-def _temp_style(temp: float, cfg: AppConfig) -> str:
+def _center_bar(value: float, limit: float, width: int = 21,
+                color: str = "cyan", warn_at: float | None = None) -> Text:
+    """Thick centre-zero bar: filled blocks grow from the middle."""
+    width = max(7, width)
+    if width % 2 == 0:
+        width -= 1
+    ratio = _clamp(value / max(1e-9, limit), -1.0, 1.0)
+    mid = width // 2
+    span = ratio * mid
+    style = color
+    if warn_at is not None and abs(value) >= warn_at:
+        style = "bold red"
+    t = Text()
+    for i in range(width):
+        offset = i - mid
+        if i == mid:
+            t.append("┼", style="white")
+        elif (0 < offset <= span) or (span <= offset < 0):
+            t.append("█", style=style)
+        elif abs(offset - span) < 0.5 and abs(span) > 0.5:
+            t.append("▌" if span > 0 else "▐", style=style)
+        else:
+            t.append("░", style="grey30")
+    return t
+
+
+def _bar_line(label: str, bar: Text, value_text: str,
+              label_style: str = "grey70", value_style: str = "white") -> Text:
+    t = Text()
+    t.append(label, style=label_style)
+    t.append_text(bar)
+    t.append(value_text, style=value_style)
+    return t
+
+
+def _pad_lines(lines: list[Text], target: int) -> list[Text]:
+    if len(lines) > target:
+        return lines[:target]
+    return lines + [Text("")] * (target - len(lines))
+
+
+def _temp_zones(cfg: AppConfig) -> list[tuple[float, str]]:
     th = cfg.thresholds.get("tyre_temp", {})
     colors = cfg.colors.get("tyre_temp", {})
-    if temp < float(th.get("cold", 60.0)):
-        return colors.get("cold", "cyan")
-    if float(th.get("optimal_min", 80.0)) <= temp <= float(th.get("optimal_max", 100.0)):
-        return colors.get("optimal", "green")
-    if temp >= float(th.get("hot", 110.0)):
-        return colors.get("hot", "red")
-    return colors.get("warm", "yellow")
+    return [
+        (float(th.get("cold", 60.0)), colors.get("cold", "cyan")),
+        (float(th.get("optimal_min", 80.0)), colors.get("warm", "yellow")),
+        (float(th.get("optimal_max", 100.0)), colors.get("optimal", "green")),
+        (float(th.get("hot", 110.0)), colors.get("warm", "yellow")),
+        (1e9, colors.get("hot", "red")),
+    ]
+
+
+def _temp_style(temp: float, cfg: AppConfig) -> str:
+    for upper, style in _temp_zones(cfg):
+        if temp <= upper:
+            return style
+    return "red"
 
 
 def _slip_style(slip: float | None, cfg: AppConfig) -> str:
@@ -116,7 +190,10 @@ def _avg_slip(frame: TelemetryFrame, keys: tuple[str, str]) -> float | None:
 class ReferenceBlock(Static):
     """One-line context strip: values the game HUD already shows."""
 
-    def render_block(self, frame: TelemetryFrame | None, snap: RuntimeState, cfg: AppConfig, compact: bool = False):
+    def render_block(self, frame: TelemetryFrame | None, snap: RuntimeState,
+                     cfg: AppConfig, compact: bool = False,
+                     width: int = 200, height: int = 3,
+                     stale_age: float | None = None):
         if not frame:
             text = Text("No telemetry — check PS4 IP, GT7 on track, UDP 33740/33739", style="bold yellow")
             return _panel(text, title="Reference", border_style="grey50")
@@ -125,309 +202,600 @@ class ReferenceBlock(Static):
         lap = f"{frame.current_lap if frame.current_lap >= 0 else '--'}/{frame.total_laps if frame.total_laps >= 0 else '--'}"
         pos = f"{frame.position if frame.position >= 0 else '--'}/{frame.total_positions if frame.total_positions >= 0 else '--'}"
         t = Text()
+        if stale_age is not None:
+            t.append(f"■ STALE {stale_age:.1f}s — last values   ",
+                     style="bold red")
         t.append("Gear ", style="grey50")
         t.append(gear, style="bold white")
         if sug != "-" and frame.suggested_gear != frame.gear:
             t.append(f" (sug {sug})", style="yellow")
-        t.append(f"   {frame.speed_kph:.0f} km/h   {frame.rpm:.0f} rpm", style="white")
+        t.append(f"   {frame.speed_kph:3.0f} km/h   {frame.rpm:5.0f} rpm", style="white")
+        # RPM bar against the rev limiter: the one HUD value worth a bar,
+        # because the shift point is not numeric in game.
+        limit = frame.rev_limiter or frame.rev_warning or 8000
+        warn = frame.rev_warning or int(limit * 0.92)
+        bar_w = 24 if compact else 36
+        t.append("  ")
+        t.append_text(_hbar(frame.rpm, 0, limit, bar_w,
+                            zones=[(warn, "green"), (limit, "yellow"), (1e9, "red")]))
+        t.append(f" shift {warn}", style="grey50")
         t.append(f"   Lap {lap}  Pos {pos}", style="grey70")
-        if not compact:
+        if not compact and width >= 170:
             cur = snap.current_lap_time_s if frame.current_lap > 0 else 0.0
             t.append(f"   Cur {_fmt_lap_s(cur)}  Best {_fmt_lap(frame.best_lap_ms)}  Last {_fmt_lap(frame.last_lap_ms)}", style="grey70")
             if frame.best_lap_ms > 0 and cur > 0 and frame.current_lap > 1:
                 delta = cur - frame.best_lap_ms / 1000.0
                 style = "green" if delta < 0 else "red" if delta > 0 else "white"
                 t.append(f"  Δ{delta:+.3f}s", style=f"bold {style}")
-        return _panel(t, title="Reference (in game)", border_style="grey50")
+        return _panel(t, title="Reference (in game)",
+                      border_style="bold red" if stale_age is not None else "grey50")
 
 
 class TyresBlock(Static):
-    """Main panel: per-wheel values the game never shows numerically."""
+    """2x2 wheels, each with temperature / slip / suspension bars."""
 
-    def render_block(self, frame: TelemetryFrame | None, snap: RuntimeState, cfg: AppConfig, compact: bool = False):
-        title = "Tyres — temp / slip / Δspeed / suspension"
+    def render_block(self, frame: TelemetryFrame | None, snap: RuntimeState,
+                     cfg: AppConfig, compact: bool = False,
+                     width: int = 98, height: int = 24,
+                     stale_age: float | None = None):
+        title = "Tyres — temp / slip / suspension"
+        inner_w = max(40, width - 4)
+        inner_h = max(8, height - 2)
         if not frame or not frame.tyres:
-            lines = [Text("No tyre data", style="dim")] + [Text("")] * (4 if compact else 5)
+            lines = _pad_lines([Text("No tyre data", style="dim")], inner_h)
             return _panel(Group(*lines), title=title, border_style="blue")
         roles = tyre_roles(frame, snap.g_lateral, snap.g_longitudinal)
+        cell_w = (inner_w - 3) // 2
+        # label(5) + bar + value(11) must fit the cell
+        bar_w = max(10, cell_w - 17)
+        tall = inner_h >= 13
 
-        def cell(key: str) -> tuple[Text, Text]:
+        def cell(key: str) -> list[Text]:
             w = frame.tyres.get(key)
             if not w:
-                return Text(f"{key}  no data", style="dim"), Text("")
-            slip_txt = f"{w.slip_ratio:.2f}" if w.slip_ratio is not None else "--"
+                rows = 7 if inner_h >= 21 else 4 if tall else 3
+                return [Text(f"{key}  no data", style="dim")] + [Text("")] * (rows - 1)
+            slip = w.slip_ratio
             delta = w.speed_kph - frame.speed_kph
             susp_mm = (w.suspension - 0.25) * 1000.0
-            top = Text()
-            top.append(f"{key} ", style="bold white")
-            top.append(f"{w.temp_c:5.0f}°C ", style=f"bold {_temp_style(w.temp_c, cfg)}")
-            top.append(f"slip {slip_txt} ", style=_slip_style(w.slip_ratio, cfg))
-            top.append(f"{delta:+5.1f}km/h", style=_slip_style(w.slip_ratio, cfg))
-            bottom = Text()
-            bottom.append(f"    susp {susp_mm:+5.0f}mm ", style="magenta")
-            bottom.append(f"{roles.get(key, ''):<9}", style="grey70")
-            if not compact:
-                bottom.append(f"Ø{w.diameter_m * 100:.0f}cm", style="grey50")
-            return top, bottom
+            head = Text()
+            head.append(f"{key} ", style="bold white")
+            head.append(f"{roles.get(key, ''):<9}", style="grey70")
+            head.append(f"Ø{w.diameter_m * 100:.0f}cm ", style="grey50")
+            head.append(f"{w.speed_kph:5.1f}km/h", style="grey70")
+            temp_line = _bar_line(
+                "temp ", _hbar(w.temp_c, 0, 140, bar_w, zones=_temp_zones(cfg)),
+                f" {w.temp_c:4.0f}°C", value_style=f"bold {_temp_style(w.temp_c, cfg)}")
+            if slip is None:
+                slip_line = _bar_line("slip ", _center_bar(0, 0.3, bar_w, "grey50"),
+                                      "  --  ", value_style="grey50")
+            else:
+                slip_line = _bar_line(
+                    "slip ", _center_bar(slip - 1.0, 0.2, bar_w,
+                                         _slip_style(slip, cfg), warn_at=0.10),
+                    f" {slip:4.2f}", value_style=_slip_style(slip, cfg))
+                slip_line.append(f" {delta:+5.1f}", style=_slip_style(slip, cfg))
+            susp_line = _bar_line(
+                "susp ", _center_bar(susp_mm, 100, bar_w, "magenta", warn_at=80),
+                f" {susp_mm:+4.0f}mm", value_style="magenta")
+            if inner_h >= 21:
+                # Two rows per bar: genuinely thick bars on a tall panel.
+                return [head, temp_line, temp_line, slip_line, slip_line,
+                        susp_line, susp_line]
+            if tall:
+                return [head, temp_line, slip_line, susp_line]
+            return [temp_line, slip_line, susp_line]
 
         lines: list[Text] = []
-        if compact:
-            for key in ("FL", "FR", "RL", "RR"):
-                top, bottom = cell(key)
+        for left, right in (("FL", "FR"), ("RL", "RR")):
+            lc, rc = cell(left), cell(right)
+            for a, b in zip(lc, rc):
                 line = Text()
-                line.append_text(top)
-                line.append("  ")
-                line.append_text(bottom)
+                line.append_text(a)
+                line.append(" " * max(1, cell_w - a.cell_len))
+                line.append("│ ", style="grey30")
+                line.append_text(b)
                 lines.append(line)
-        else:
-            for left, right in (("FL", "FR"), ("RL", "RR")):
-                lt, lb = cell(left)
-                rt, rb = cell(right)
-                top = Text()
-                top.append_text(lt)
-                top.append(" │ ")
-                top.append_text(rt)
-                bottom = Text()
-                bottom.append_text(lb)
-                bottom.append(" │ ")
-                bottom.append_text(rb)
-                lines.extend([top, bottom])
+            if tall:
+                lines.append(Text(""))
 
         temps = {k: frame.tyres[k].temp_c for k in frame.tyres}
         front_t = (temps.get("FL", 0) + temps.get("FR", 0)) / 2
         rear_t = (temps.get("RL", 0) + temps.get("RR", 0)) / 2
         left_t = (temps.get("FL", 0) + temps.get("RL", 0)) / 2
         right_t = (temps.get("FR", 0) + temps.get("RR", 0)) / 2
+        bal_w = max(8, inner_w - 42)
+        if inner_h >= 21:
+            for label, temp in (("Front temp ", front_t), ("Rear  temp ", rear_t),
+                                ("Left  temp ", left_t), ("Right temp ", right_t)):
+                lines.append(_bar_line(
+                    label, _hbar(temp, 0, 140, bal_w + 12, zones=_temp_zones(cfg)),
+                    f" {temp:4.0f}°C", value_style=_temp_style(temp, cfg)))
+        lines.append(_bar_line(
+            "Balance F-R temp ",
+            _center_bar(front_t - rear_t, 30, bal_w, "yellow", warn_at=15),
+            f" F{front_t:.0f}° R{rear_t:.0f}° Δ{front_t - rear_t:+.0f}°"))
+        lines.append(_bar_line(
+            "Balance L-R temp ",
+            _center_bar(left_t - right_t, 30, bal_w, "yellow", warn_at=15),
+            f" L{left_t:.0f}° R{right_t:.0f}° Δ{left_t - right_t:+.0f}°"))
         front_s = _avg_slip(frame, ("FL", "FR"))
         rear_s = _avg_slip(frame, ("RL", "RR"))
-        slip_diff = (
-            f"F-R slip {front_s - rear_s:+.3f}"
-            if front_s is not None and rear_s is not None
-            else "F-R slip --"
-        )
-        if compact:
-            lines.append(Text(f"Balance F{front_t:.0f}° R{rear_t:.0f}° L{left_t:.0f}° R{right_t:.0f}°  {slip_diff}", style="grey70"))
-        else:
-            lines.append(
-                Text(
-                    f"Balance  F{front_t:.0f}° R{rear_t:.0f}° (Δ{front_t - rear_t:+.0f}°)  "
-                    f"L{left_t:.0f}° R{right_t:.0f}° (Δ{left_t - right_t:+.0f}°)  {slip_diff}",
-                    style="grey70",
-                )
-            )
-            speeds = "  ".join(f"{k} {frame.tyres[k].speed_kph:.1f}" for k in ("FL", "FR", "RL", "RR") if k in frame.tyres)
-            lines.append(Text(f"Wheel km/h  {speeds}", style="grey50"))
-        return _panel(Group(*lines), title=title, border_style="blue")
+        if front_s is not None and rear_s is not None:
+            lines.append(_bar_line(
+                "Balance F-R slip ",
+                _center_bar(front_s - rear_s, 0.2, bal_w, "bright_cyan", warn_at=0.08),
+                f" F{front_s:.3f} R{rear_s:.3f} Δ{front_s - rear_s:+.3f}"))
+        return _stale_panel(_pad_lines(lines, inner_h), title, "blue", stale_age)
+
+
+_LAYOUT_COLORS = {
+    "AWD": "bright_cyan", "AWD?": "cyan", "RWD": "bright_green",
+    "FWD": "yellow", "COAST": "grey50",
+}
 
 
 class DriveBlock(Static):
-    """Driven axle, pedal intervention and electric drive: all hidden in game."""
+    """The main panel: vertical pedals with intervention gap, driven axle,
+    and electric drive. Biggest panel on the overview by request.
 
-    def render_block(self, frame: TelemetryFrame | None, snap: RuntimeState, cfg: AppConfig, compact: bool = False):
-        title = "Drive / Intervention / Electric"
+    Intervention flags and the peak pedal gap latch briefly so a stream
+    viewer (or a glance a second later) still sees that TCS/ASM worked.
+    """
+
+    _LATCH_S = 1.2
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._flag_seen: dict[str, float] = {}
+        self._peak_gap: dict[str, tuple[float, float]] = {}
+
+    def _latched(self, name: str, active: bool, now: float) -> bool:
+        if active:
+            self._flag_seen[name] = now
+            return True
+        return now - self._flag_seen.get(name, -1e9) < self._LATCH_S
+
+    def _peak(self, name: str, gap: float | None, now: float) -> float | None:
+        if gap is not None and abs(gap) > 2.0:
+            old, _ = self._peak_gap.get(name, (0.0, 0.0))
+            if abs(gap) >= abs(old):
+                self._peak_gap[name] = (gap, now)
+            else:
+                self._peak_gap[name] = (old, now)
+        peak, seen = self._peak_gap.get(name, (None, 0.0))
+        return peak if peak is not None and now - seen < 2.0 else None
+
+    def render_block(self, frame: TelemetryFrame | None, snap: RuntimeState,
+                     cfg: AppConfig, compact: bool = False,
+                     width: int = 98, height: int = 24,
+                     stale_age: float | None = None):
+        title = "Pedals / Intervention / Drive / Electric"
+        inner_w = max(44, width - 4)
+        inner_h = max(10, height - 2)
         if not frame:
-            lines = [Text("No data", style="dim")] + [Text("")] * (6 if compact else 7)
+            lines = _pad_lines([Text("No data", style="dim")], inner_h)
             return _panel(Group(*lines), title=title, border_style="cyan")
 
-        layout = drivetrain_layout(frame)
-        front_s = _avg_slip(frame, ("FL", "FR"))
-        rear_s = _avg_slip(frame, ("RL", "RR"))
-        front_txt = f"{front_s:.3f}" if front_s is not None else "--"
-        rear_txt = f"{rear_s:.3f}" if rear_s is not None else "--"
-        diff_txt = f"{front_s - rear_s:+.3f}" if front_s is not None and rear_s is not None else "--"
-        lines = [
-            Text.assemble(
-                ("Layout ", "grey50"),
-                (f"{layout:<6}", "bold bright_cyan"),
-                (f"F slip {front_txt}  R slip {rear_txt}  F-R {diff_txt}", "white"),
-            )
-        ]
-        if snap.layout_total > 0:
-            shares = []
-            for name in ("AWD", "AWD?", "RWD", "FWD", "COAST"):
-                cnt = snap.layout_counts.get(name, 0)
-                if cnt:
-                    shares.append(f"{name} {cnt / snap.layout_total * 100:.0f}%")
-            lines.append(Text(f"History {'  '.join(shares)}  (n={snap.layout_total})", style="grey70"))
+        flags_8f = flag_names(frame.flags_8f, FLAG8F_BITS)
+        flags_8e = flag_names(frame.flags_8e, FLAG8E_BITS)
+        now = time.monotonic()
+        tcs_on = self._latched("TCS", "TCS" in flags_8f, now)
+        asm_on = self._latched("ASM", "ASM" in flags_8f, now)
+
+        def phys_pct(physical: int | None) -> float | None:
+            return None if physical is None else physical / 255.0 * 100.0
+
+        thr_phys = phys_pct(frame.throttle_filtered)
+        brk_phys = phys_pct(frame.brake_filtered)
+
+        # --- vertical pedals: input vs physical output side by side.
+        # The segment between the two levels is the intervention gap,
+        # coloured yellow so TCS/ABS work is visible at a glance.
+        pedal_rows = int(_clamp(inner_h - 4, 6, 24))
+        col_w = 6 if inner_w >= 70 else 4
+        if col_w >= 6:
+            labels = ("THR in", "THR out", "BRK in", "BRK out")
         else:
-            lines.append(Text("History --", style="grey70"))
+            labels = ("THR", "out", "BRK", "out")
+        columns = [
+            (labels[0], frame.throttle, "bright_green"),
+            (labels[1], thr_phys, "green"),
+            (labels[2], frame.brake, "bright_red"),
+            (labels[3], brk_phys, "red"),
+        ]
+        gaps = [
+            None if thr_phys is None else (frame.throttle, thr_phys),
+            None if brk_phys is None else (frame.brake, brk_phys),
+        ]
+        left: list[Text] = []
+        for row in range(pedal_rows):
+            # row 0 is the top; level thresholds in percent
+            hi = (pedal_rows - row) / pedal_rows * 100.0
+            lo = (pedal_rows - row - 1) / pedal_rows * 100.0
+            line = Text()
+            for idx, (_label, value, color) in enumerate(columns):
+                if idx:
+                    line.append("  ")
+                if value is None:
+                    line.append("┄" * col_w, style="grey30")
+                    continue
+                gap = gaps[idx // 2]
+                in_gap = (
+                    gap is not None and idx % 2 == 1
+                    and min(gap) < hi and max(gap) > lo
+                    and abs(gap[0] - gap[1]) > 2.0
+                )
+                if value >= hi:
+                    line.append("█" * col_w, style="bold yellow" if in_gap else color)
+                elif value > lo:
+                    frac = (value - lo) / (hi - lo)
+                    block = "▁▂▃▄▅▆▇█"[min(7, int(frac * 8))]
+                    line.append(block * col_w, style="bold yellow" if in_gap else color)
+                elif in_gap:
+                    line.append("▒" * col_w, style="yellow")
+                else:
+                    line.append("░" * col_w, style="grey30")
+            left.append(line)
+        label_line = Text()
+        value_line = Text()
+        for idx, (label, value, color) in enumerate(columns):
+            if idx:
+                label_line.append("  ")
+                value_line.append("  ")
+            label_line.append(f"{label:^{col_w}}", style="grey70")
+            txt = "--%" if value is None else f"{value:.0f}%"
+            value_line.append(f"{txt:^{col_w}}", style=f"bold {color}")
+        left.extend([label_line, value_line])
+        left_w = col_w * 4 + 6
 
-        if not compact:
-            cnt = snap.layout_counts.get(layout, 0)
-            if cnt:
-                avg_thr = snap.layout_throttle.get(layout, 0.0) / cnt
-                avg_spd = snap.layout_speed.get(layout, 0.0) / cnt
-                lines.append(Text(f"{layout} conditions  avg thr {avg_thr:.0f}%  avg spd {avg_spd:.0f}km/h", style="grey50"))
-            else:
-                lines.append(Text("Layout conditions --", style="grey50"))
-
-        def pedal(label: str, value: float, physical: int | None, flag: str) -> Text:
+        def gap_text(label: str, pedal: float, phys: float | None, flag: str) -> Text:
             t = Text()
-            t.append(f"{label} pedal {value:5.1f}%", style="white")
-            if physical is None:
-                t.append("  phys -- (needs ~ packet)", style="grey50")
+            t.append(f"{label} ", style="grey70")
+            if phys is None:
+                t.append(f"{pedal:5.1f}%  phys -- (needs ~ packet)", style="grey50")
+                self._peak(label, None, now)
             else:
-                phys = physical / 255.0 * 100.0
-                diff = phys - value
+                diff = phys - pedal
                 style = "bold yellow" if abs(diff) > 2.0 else "grey70"
-                t.append(f"  phys {phys:5.1f}%  Δ{diff:+5.1f}pp", style=style)
+                t.append(f"{pedal:5.1f}% → {phys:5.1f}%  Δ{diff:+5.1f}pp", style=style)
+                peak = self._peak(label, diff, now)
+                if peak is not None and abs(peak - diff) > 0.5:
+                    t.append(f"  peak {peak:+.0f}pp", style="yellow")
             if flag:
                 t.append(f"  {flag}", style="bold yellow")
             return t
 
-        flags_8f = flag_names(frame.flags_8f, FLAG8F_BITS)
-        flags_8e = flag_names(frame.flags_8e, FLAG8E_BITS)
-        lines.append(pedal("THR", frame.throttle, frame.throttle_filtered, "TCS" if "TCS" in flags_8f else ""))
-        lines.append(pedal("BRK", frame.brake, frame.brake_filtered, "ASM" if "ASM" in flags_8f else ""))
-        shown_flags = ", ".join(f for f in (flags_8e, flags_8f) if f != "-") or "-"
-        lines.append(Text.assemble(("Flags ", "grey50"), (shown_flags, "yellow")))
+        left.append(gap_text("THR", frame.throttle, thr_phys,
+                             "TCS" if tcs_on else ""))
+        left.append(gap_text("BRK", frame.brake, brk_phys,
+                             "ASM" if asm_on else ""))
 
+        # --- right side: layout, axle slip, history share, electric.
+        right_w = max(24, inner_w - left_w - 2)
+        bar_w = max(8, right_w - 24)
+        layout = drivetrain_layout(frame)
+        front_s = _avg_slip(frame, ("FL", "FR"))
+        rear_s = _avg_slip(frame, ("RL", "RR"))
+        right: list[Text] = []
+        head = Text()
+        head.append("Layout ", style="grey50")
+        head.append(layout, style=f"bold {_LAYOUT_COLORS.get(layout, 'white')}")
+        cnt = snap.layout_counts.get(layout, 0)
+        if cnt:
+            avg_thr = snap.layout_throttle.get(layout, 0.0) / cnt
+            avg_spd = snap.layout_speed.get(layout, 0.0) / cnt
+            head.append(f"  avg thr {avg_thr:.0f}%  avg spd {avg_spd:.0f}km/h", style="grey50")
+        right.append(head)
+        for label, slip in (("F slip ", front_s), ("R slip ", rear_s)):
+            if slip is None:
+                right.append(_bar_line(label, _center_bar(0, 0.3, bar_w, "grey50"),
+                                       "  --", value_style="grey50"))
+            else:
+                right.append(_bar_line(
+                    label, _center_bar(slip - 1.0, 0.2, bar_w,
+                                       _slip_style(slip, cfg), warn_at=0.10),
+                    f" {slip:.3f}", value_style=_slip_style(slip, cfg)))
+        if front_s is not None and rear_s is not None:
+            right.append(_bar_line(
+                "F-R    ", _center_bar(front_s - rear_s, 0.2, bar_w,
+                                       "bright_cyan", warn_at=0.08),
+                f" {front_s - rear_s:+.3f}"))
+        # History as one stacked share bar with numeric shares under it.
+        if snap.layout_total > 0:
+            share = Text()
+            labels = []
+            used = 0
+            names = [n for n in ("AWD", "AWD?", "RWD", "FWD", "COAST")
+                     if snap.layout_counts.get(n, 0)]
+            for i, name in enumerate(names):
+                pct = snap.layout_counts[name] / snap.layout_total
+                cells = bar_w - used if i == len(names) - 1 else round(pct * bar_w)
+                share.append("█" * max(0, cells), style=_LAYOUT_COLORS.get(name, "white"))
+                used += max(0, cells)
+                labels.append(f"{name} {pct * 100:.0f}%")
+            right.append(_bar_line("Hist   ", share, f" n={snap.layout_total}",
+                                   value_style="grey50"))
+            right.append(Text("       " + "  ".join(labels), style="grey70"))
+        else:
+            right.append(Text("Hist   --", style="grey50"))
+            right.append(Text(""))
+        shown_flags = ", ".join(f for f in (flags_8e, flags_8f) if f != "-") or "-"
+        right.append(Text.assemble(("Flags  ", "grey50"), (shown_flags, "yellow")))
+        right.append(Text(""))
         if frame.energy_recovery is None:
-            lines.append(Text("Electric -- (no ~ packet / not reported)", style="grey50"))
-            lines.append(Text("Motors --", style="grey50"))
+            right.append(Text("Electric -- (no ~ packet / not reported)", style="grey50"))
+            right.append(Text("Motors --", style="grey50"))
         else:
             er = _clamp(frame.energy_recovery, -1.0, 1.0)
             label = "ASSIST" if er > 0.05 else "REGEN" if er < -0.05 else "idle"
             color = "bright_green" if er > 0.05 else "bright_cyan" if er < -0.05 else "grey70"
-            t = Text()
-            t.append("Elec ", style="grey50")
-            t.append_text(_center_bar(er, 1.0, width=15 if compact else 23, color=color))
-            t.append(f" {label} {er:+.2f}", style=f"bold {color}")
+            right.append(_bar_line(
+                "Elec   ", _center_bar(er, 1.0, bar_w, color),
+                f" {label} {er:+.2f}", value_style=f"bold {color}"))
             if frame.engine_output is not None:
-                t.append(f"  ENG {frame.engine_output:+.2f}", style="grey70")
-            lines.append(t)
+                right.append(_bar_line(
+                    "Engine ", _center_bar(frame.engine_output, 1.0, bar_w, "orange3"),
+                    f" {frame.engine_output:+.2f}", value_style="orange3"))
             if frame.motor_outputs is not None and any(abs(v) > 1e-4 for v in frame.motor_outputs):
-                motors = "  ".join(f"M{i} {v:+.2f}" for i, v in enumerate(frame.motor_outputs))
-                lines.append(Text(f"Motors {motors}  sum {sum(frame.motor_outputs):+.2f}", style="bright_cyan"))
+                for i, v in enumerate(frame.motor_outputs):
+                    right.append(_bar_line(
+                        f"M{i}     ", _center_bar(v, 1.0, bar_w, "bright_cyan"),
+                        f" {v:+.2f}", value_style="bright_cyan"))
+                right.append(Text(f"Motors sum {sum(frame.motor_outputs):+.2f}",
+                                  style="grey70"))
             else:
-                lines.append(Text("Motors -- (not reported)", style="grey50"))
-        return _panel(Group(*lines), title=title, border_style="cyan")
+                right.append(Text("Motors -- (not reported)", style="grey50"))
+
+        lines: list[Text] = []
+        for i in range(max(len(left), len(right))):
+            line = Text()
+            if i < len(left):
+                line.append_text(left[i])
+                line.append(" " * max(0, left_w - left[i].cell_len))
+            else:
+                line.append(" " * left_w)
+            line.append("  ")
+            if i < len(right):
+                line.append_text(right[i])
+            lines.append(line)
+        return _stale_panel(_pad_lines(lines, inner_h), title, "cyan",
+                            stale_age)
 
 
 class DynamicsBlock(Static):
-    def render_block(self, frame: TelemetryFrame | None, snap: RuntimeState, cfg: AppConfig, compact: bool = False):
+    """G map plus steering / sway / surge / heave centre bars."""
+
+    def render_block(self, frame: TelemetryFrame | None, snap: RuntimeState,
+                     cfg: AppConfig, compact: bool = False,
+                     width: int = 98, height: int = 18,
+                     stale_age: float | None = None):
+        title = "Dynamics / Steering"
+        inner_w = max(44, width - 4)
+        inner_h = max(8, height - 2)
         if not frame:
-            lines = [Text("No data", style="dim")] + [Text("")] * (4 if compact else 5)
-            return _panel(Group(*lines), title="Dynamics / Steering", border_style="bright_yellow")
-        lines: list[Text] = []
-        if frame.sway is not None:
-            rows = (
-                ("Sway ", frame.sway or 0.0, 40.0, "bright_yellow"),
-                ("Surge", frame.surge or 0.0, 40.0, "bright_green"),
-                ("Heave", frame.heave or 0.0, 40.0, "bright_cyan"),
-            )
-            unit = "raw"
-        else:
-            rows = (
-                ("Lat  ", snap.g_lateral, 2.0, "bright_yellow"),
-                ("Long ", snap.g_longitudinal, 2.0, "bright_green"),
-                ("Vert ", snap.g_vertical, 2.0, "bright_cyan"),
-            )
-            unit = "g (derived)"
-        for label, value, limit, color in rows:
-            t = Text()
-            t.append(f"{label} ", style="grey70")
-            t.append_text(_center_bar(value, limit, width=21 if compact else 29, color=color))
-            t.append(f" {value:+7.2f} {unit}", style=color)
-            lines.append(t)
+            lines = _pad_lines([Text("No data", style="dim")], inner_h)
+            return _panel(Group(*lines), title=title, border_style="bright_yellow")
+
+        # G map on the left, sized to the panel height.
+        map_rows = int(_clamp(inner_h - 1, 7, 15))
+        if map_rows % 2 == 0:
+            map_rows -= 1
+        map_cols = map_rows * 2 - 1
+        lat = _clamp(snap.g_lateral, -2.0, 2.0)
+        lon = _clamp(snap.g_longitudinal, -2.0, 2.0)
+        dot_x = round((lat / 2.0 * 0.5 + 0.5) * (map_cols - 1))
+        dot_y = round((0.5 - lon / 2.0 * 0.5) * (map_rows - 1))
+        left: list[Text] = []
+        for y in range(map_rows):
+            line = Text()
+            for x in range(map_cols):
+                if x == dot_x and y == dot_y:
+                    line.append("●", style="bold bright_yellow")
+                elif x == map_cols // 2 and y == map_rows // 2:
+                    line.append("┼", style="white")
+                elif x == map_cols // 2:
+                    line.append("│", style="grey30")
+                elif y == map_rows // 2:
+                    line.append("─", style="grey30")
+                elif (x - map_cols // 2) ** 2 + ((y - map_rows // 2) * 2) ** 2 <= (map_cols // 2) ** 2:
+                    line.append("·", style="grey30")
+                else:
+                    line.append(" ")
+            left.append(line)
+        left.append(Text(f"G lat {snap.g_lateral:+.2f}  long {snap.g_longitudinal:+.2f}",
+                         style="bright_yellow"))
+
+        right_w = max(24, inner_w - map_cols - 2)
+        bar_w = max(10, right_w - 24)
+        right: list[Text] = []
         if frame.wheel_rotation_rad is not None:
             deg = math.degrees(frame.wheel_rotation_rad)
             rate = frame.steering_rate or 0.0
-            lines.append(
-                Text(
-                    f"Steer {deg:+6.0f}°  rate {rate:+5.2f}rad/s  "
-                    f"yaw {frame.angular_velocity_xyz.y:+5.2f}rad/s",
-                    style="bright_green",
-                )
-            )
+            right.append(_bar_line(
+                "Steer  ", _center_bar(deg, 180, bar_w, "bright_green", warn_at=120),
+                f" {deg:+5.0f}°", value_style="bright_green"))
+            right.append(_bar_line(
+                "Rate   ", _center_bar(rate, 3.0, bar_w, "green", warn_at=2.0),
+                f" {rate:+5.2f}rad/s", value_style="green"))
         else:
-            lines.append(Text("Steer -- (no extended data)", style="grey50"))
-        lines.append(
-            Text(
-                f"RideH {frame.ride_height_mm:5.0f}mm  road dist {frame.road_plane_distance:+.2f}m  "
-                f"car {frame.car_id}  pkt {frame.packet_expansion}",
-                style="grey70",
-            )
-        )
-        if not compact:
-            av = frame.angular_velocity_xyz
+            right.append(Text("Steer -- (no extended data)", style="grey50"))
+            right.append(Text(""))
+        if frame.sway is not None:
+            rows = (("Sway   ", frame.sway or 0.0, 40.0, "bright_yellow", "raw"),
+                    ("Surge  ", frame.surge or 0.0, 40.0, "bright_green", "raw"),
+                    ("Heave  ", frame.heave or 0.0, 40.0, "bright_cyan", "raw"))
+        else:
+            rows = (("Lat    ", snap.g_lateral, 2.0, "bright_yellow", "g"),
+                    ("Long   ", snap.g_longitudinal, 2.0, "bright_green", "g"),
+                    ("Vert   ", snap.g_vertical, 2.0, "bright_cyan", "g"))
+        for label, value, limit, color, unit in rows:
+            right.append(_bar_line(
+                label, _center_bar(value, limit, bar_w, color,
+                                   warn_at=limit * 0.75),
+                f" {value:+6.2f}{unit}", value_style=color))
+        av = frame.angular_velocity_xyz
+        right.append(_bar_line(
+            "Yaw    ", _center_bar(av.y, 2.0, bar_w, "magenta", warn_at=1.0),
+            f" {av.y:+5.2f}rad/s", value_style="magenta"))
+        if frame.sway is not None:
+            for label, value, color in (
+                    ("G lat  ", snap.g_lateral, "bright_yellow"),
+                    ("G long ", snap.g_longitudinal, "bright_green"),
+                    ("G vert ", snap.g_vertical, "bright_cyan")):
+                right.append(_bar_line(
+                    label, _center_bar(value, 2.0, bar_w, color, warn_at=1.5),
+                    f" {value:+6.2f}g", value_style=color))
+        right.append(_bar_line(
+            "Pitch  ", _center_bar(av.x, 2.0, bar_w, "magenta", warn_at=1.0),
+            f" {av.x:+5.2f}rad/s", value_style="magenta"))
+        right.append(_bar_line(
+            "Roll   ", _center_bar(av.z, 2.0, bar_w, "magenta", warn_at=1.0),
+            f" {av.z:+5.2f}rad/s", value_style="magenta"))
+        right.append(Text(
+            f"RideH {frame.ride_height_mm:5.0f}mm  road dist {frame.road_plane_distance:+.2f}m",
+            style="grey70"))
+        if inner_h >= 13:
             vel = frame.velocity_xyz
             speed_ms = math.sqrt(vel.x ** 2 + vel.y ** 2 + vel.z ** 2)
-            lines.append(Text(f"Angular P{av.x:+.2f} Y{av.y:+.2f} R{av.z:+.2f}rad/s  |V| {speed_ms:.1f}m/s", style="grey50"))
-        return _panel(Group(*lines), title="Dynamics / Steering", border_style="bright_yellow")
+            right.append(Text(
+                f"Angular P{av.x:+.2f} Y{av.y:+.2f} R{av.z:+.2f}rad/s  |V| {speed_ms:.1f}m/s",
+                style="grey50"))
+            right.append(Text(f"car {frame.car_id}  pkt {frame.packet_expansion}",
+                              style="grey50"))
+
+        lines: list[Text] = []
+        for i in range(max(len(left), len(right))):
+            line = Text()
+            if i < len(left):
+                line.append_text(left[i])
+                line.append(" " * max(0, map_cols - left[i].cell_len))
+            else:
+                line.append(" " * map_cols)
+            line.append("  ")
+            if i < len(right):
+                line.append_text(right[i])
+            lines.append(line)
+        return _stale_panel(_pad_lines(lines, inner_h), title,
+                            "bright_yellow", stale_age)
 
 
 class PowertrainBlock(Static):
-    """Numeric values the game shows only as bars, or not at all."""
+    """Boost / oil / water / fuel / clutch as bars with numeric values."""
 
-    def render_block(self, frame: TelemetryFrame | None, snap: RuntimeState, cfg: AppConfig, compact: bool = False):
-        title = "Powertrain — numeric"
+    def render_block(self, frame: TelemetryFrame | None, snap: RuntimeState,
+                     cfg: AppConfig, compact: bool = False,
+                     width: int = 98, height: int = 18,
+                     stale_age: float | None = None):
+        title = "Powertrain"
+        inner_w = max(44, width - 4)
+        inner_h = max(8, height - 2)
         if not frame:
-            lines = [Text("No data", style="dim")] + [Text("")] * (4 if compact else 5)
+            lines = _pad_lines([Text("No data", style="dim")], inner_h)
             return _panel(Group(*lines), title=title, border_style="green")
+        bar_w = max(10, inner_w - 40)
+        lines: list[Text] = []
+        limit = frame.rev_limiter or frame.rev_warning or 8000
+        warn = frame.rev_warning or int(limit * 0.92)
+        lines.append(_bar_line(
+            "RPM    ",
+            _hbar(frame.rpm, 0, limit, bar_w,
+                  zones=[(warn, "green"), (limit, "yellow"), (1e9, "red")]),
+            f" {frame.rpm:.0f}rpm shift {warn} limit {limit}",
+            value_style="white"))
         if frame.has_turbo:
-            boost = f"Boost {frame.boost_kpa:+6.1f}kPa ({frame.boost_kpa / 100:+.2f}bar)  {induction_state(frame)}"
+            lines.append(_bar_line(
+                "Boost  ",
+                _hbar(frame.boost_kpa, -100, 300, bar_w,
+                      zones=[(0, "grey50"), (150, "cyan"), (250, "yellow"),
+                             (1e9, "red")]),
+                f" {frame.boost_kpa:+6.1f}kPa ({frame.boost_kpa / 100:+.2f}bar) {induction_state(frame)}",
+                value_style="cyan"))
         else:
-            boost = "Boost -- (NA)"
-        lines = [Text(f"{boost}  estVmax {frame.est_top_speed}km/h", style="cyan")]
-        lines.append(
-            Text(
-                f"Oil {frame.oil_pressure_bar:4.1f}bar {frame.oil_temp_c:5.0f}°C   "
-                f"Water {frame.water_temp_c:5.0f}°C",
-                style="yellow3",
-            )
-        )
+            lines.append(Text("Boost  -- (NA)", style="grey50"))
+        lines.append(_bar_line(
+            "OilP   ",
+            _hbar(frame.oil_pressure_bar, 0, 10, bar_w,
+                  zones=[(1.0, "red"), (2.0, "yellow"), (7.0, "green"),
+                         (1e9, "yellow")]),
+            f" {frame.oil_pressure_bar:4.1f}bar", value_style="yellow3"))
+        lines.append(_bar_line(
+            "OilT   ",
+            _hbar(frame.oil_temp_c, 0, 160, bar_w,
+                  zones=[(60, "cyan"), (120, "green"), (140, "yellow"),
+                         (1e9, "red")]),
+            f" {frame.oil_temp_c:4.0f}°C", value_style="yellow3"))
+        lines.append(_bar_line(
+            "Water  ",
+            _hbar(frame.water_temp_c, 0, 140, bar_w,
+                  zones=[(60, "cyan"), (105, "green"), (120, "yellow"),
+                         (1e9, "red")]),
+            f" {frame.water_temp_c:4.0f}°C", value_style="yellow3"))
         if frame.is_ev:
             cur = snap.ev_last_charge if frame.fuel_or_charge <= 0 and snap.ev_last_charge > 0 else frame.fuel_or_charge
             peak = snap.ev_peak_charge if snap.ev_peak_charge > 0 else cur
             pct = cur / peak * 100.0 if peak > 0 else 0.0
-            lines.append(Text(f"Charge {cur:5.1f}kWh  session peak {peak:5.1f}kWh  {pct:.0f}%", style="bright_green"))
+            lines.append(_bar_line(
+                "Charge ",
+                _hbar(pct, 0, 100, bar_w,
+                      zones=[(15, "red"), (30, "yellow"), (1e9, "bright_green")]),
+                f" {cur:5.1f}kWh / peak {peak:5.1f}kWh  {pct:.0f}%",
+                value_style="bright_green"))
         else:
             cap = frame.fuel_capacity
             pct = frame.fuel_or_charge / cap * 100.0 if cap > 0 else 0.0
-            low = pct <= float(cfg.thresholds.get("fuel", {}).get("low_percent", 15.0))
-            lines.append(
-                Text(
-                    f"Fuel {frame.fuel_or_charge:5.1f}/{cap:5.1f}L  {pct:.0f}%",
-                    style="bold red" if low else "green",
-                )
-            )
+            low = float(cfg.thresholds.get("fuel", {}).get("low_percent", 15.0))
+            lines.append(_bar_line(
+                "Fuel   ",
+                _hbar(pct, 0, 100, bar_w,
+                      zones=[(low, "red"), (30, "yellow"), (1e9, "green")]),
+                f" {frame.fuel_or_charge:5.1f}/{cap:5.1f}L  {pct:.0f}%",
+                value_style="bold red" if pct <= low else "green"))
         clutch_pct = frame.clutch * 100.0 if frame.clutch <= 1.5 else frame.clutch
         clutch_slip = frame.rpm - frame.rpm_after_clutch
-        lines.append(
-            Text(
-                f"Clutch pedal {clutch_pct:5.1f}%  engaged {frame.clutch_engaged:.2f}  "
-                f"slip {clutch_slip:+6.0f}rpm",
-                style="blue",
-            )
-        )
+        lines.append(_bar_line(
+            "Clutch ",
+            _hbar(clutch_pct, 0, 100, bar_w, style="blue"),
+            f" pedal {clutch_pct:5.1f}%", value_style="blue"))
+        lines.append(_bar_line(
+            "Engaged",
+            _hbar(frame.clutch_engaged, 0, 1, bar_w,
+                  zones=[(0.5, "yellow"), (0.95, "green"), (1e9, "bright_green")]),
+            f" {frame.clutch_engaged:.2f}  slip {clutch_slip:+6.0f}rpm",
+            value_style="blue"))
+        if frame.est_top_speed:
+            lines.append(_bar_line(
+                "Speed  ",
+                _hbar(frame.speed_kph, 0, frame.est_top_speed, bar_w,
+                      zones=[(frame.est_top_speed * 0.85, "cyan"),
+                             (1e9, "yellow")]),
+                f" {frame.speed_kph:.0f}/{frame.est_top_speed}km/h estVmax",
+                value_style="grey70"))
         ratio = (
             f"{frame.gear_ratios[frame.gear - 1]:.3f}"
             if 1 <= frame.gear <= len(frame.gear_ratios) and frame.gear_ratios[frame.gear - 1] > 0
             else "N/A"
         )
-        lines.append(
-            Text(
-                f"Shift {frame.rev_warning or '--'}rpm  Limit {frame.rev_limiter or '--'}rpm  "
-                f"ratio {ratio}  final {frame.gear_ratio_unknown:.3f}",
-                style="grey70",
-            )
-        )
-        if not compact:
+        lines.append(Text(
+            f"Shift {frame.rev_warning or '--'}rpm  Limit {frame.rev_limiter or '--'}rpm  "
+            f"ratio {ratio}  final {frame.gear_ratio_unknown:.3f}",
+            style="grey70"))
+        if inner_h >= 12:
             ratios = " ".join(f"{r:.2f}" if r > 0 else "--" for r in frame.gear_ratios)
             lines.append(Text(f"Ratios {ratios}", style="grey50"))
-        return _panel(Group(*lines), title=title, border_style="green")
+        return _stale_panel(_pad_lines(lines, inner_h), title, "green",
+                            stale_age)
 
 
 class DashboardPane(ScrollableContainer):
     def __init__(self, config: AppConfig, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.config = config
-        self.reference = ReferenceBlock()
-        self.tyres = TyresBlock()
-        self.drive = DriveBlock()
-        self.dynamics = DynamicsBlock()
-        self.powertrain = PowertrainBlock()
+        self.reference = ReferenceBlock(id="block-reference")
+        self.tyres = TyresBlock(id="block-tyres")
+        self.drive = DriveBlock(id="block-drive")
+        self.dynamics = DynamicsBlock(id="block-dynamics")
+        self.powertrain = PowertrainBlock(id="block-powertrain")
 
     def compose(self) -> ComposeResult:
         yield self.reference
@@ -442,8 +810,22 @@ class DashboardPane(ScrollableContainer):
     def update_view(self, snap: RuntimeState, cfg: AppConfig, layout: str = "wide") -> None:
         compact = layout in ("compact", "tiny")
         frame = snap.frame
-        self.reference.update(self.reference.render_block(frame, snap, cfg, compact=compact))
-        self.tyres.update(self.tyres.render_block(frame, snap, cfg, compact=compact))
-        self.drive.update(self.drive.render_block(frame, snap, cfg, compact=compact))
-        self.dynamics.update(self.dynamics.render_block(frame, snap, cfg, compact=compact))
-        self.powertrain.update(self.powertrain.render_block(frame, snap, cfg, compact=compact))
+        stale_age = None
+        if frame is not None and snap.last_packet_time > 0:
+            age = time.time() - snap.last_packet_time
+            if age > 2.5:
+                stale_age = age
+        defaults = {id(self.reference): 3, id(self.tyres): 24,
+                    id(self.drive): 24, id(self.dynamics): 18,
+                    id(self.powertrain): 18}
+        for block in (self.reference, self.tyres, self.drive,
+                      self.dynamics, self.powertrain):
+            size = block.size
+            height = size.height or defaults[id(block)]
+            if layout == "tiny":
+                # Single column scrolls; render full-height panels.
+                height = max(height, defaults[id(block)])
+            block.update(block.render_block(
+                frame, snap, cfg, compact=compact,
+                width=size.width or 98, height=height,
+                stale_age=stale_age))

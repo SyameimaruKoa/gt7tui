@@ -76,31 +76,52 @@ class HiddenInfoPanelsTest(unittest.TestCase):
         self.assertIn("100 km/h", text)
 
     def test_tyres_show_temp_slip_delta_suspension(self):
-        text = render_text(TyresBlock().render_block(self.frame, self.snap, self.cfg))
-        for needle in ("92°C", "slip 1.01", "+1.0km/h", "susp   -10mm", "Balance"):
+        text = render_text(TyresBlock().render_block(
+            self.frame, self.snap, self.cfg, width=100, height=25), width=100)
+        for needle in ("92°C", "1.01", "+1.0", "-10mm", "Balance", "█", "░"):
             self.assertIn(needle, text)
 
     def test_drive_shows_layout_intervention_electric(self):
-        text = render_text(DriveBlock().render_block(self.frame, self.snap, self.cfg))
-        for needle in ("Layout", "F slip 1.015", "History", "phys", "TCS", "ASSIST", "Motors"):
+        text = render_text(DriveBlock().render_block(
+            self.frame, self.snap, self.cfg, width=100, height=25), width=100)
+        for needle in ("Layout", "F slip", "1.015", "Hist", "TCS", "ASSIST",
+                       "Motors", "THR in", "█"):
             self.assertIn(needle, text)
 
     def test_dynamics_shows_steering_degrees(self):
-        text = render_text(DynamicsBlock().render_block(self.frame, self.snap, self.cfg))
-        self.assertIn("Steer    +24°", text)
+        text = render_text(DynamicsBlock().render_block(
+            self.frame, self.snap, self.cfg, width=100, height=18), width=100)
+        self.assertIn("+24°", text)
         self.assertIn("RideH   110mm", text)
+        self.assertIn("●", text)  # G map dot
 
     def test_powertrain_shows_numeric_hidden_values(self):
-        text = render_text(PowertrainBlock().render_block(self.frame, self.snap, self.cfg))
-        for needle in ("+82.0kPa", "Oil  4.8bar   102°C", "Water    91°C",
-                       "Fuel  42.3/ 60.0L", "slip   +100rpm", "Shift 6800rpm"):
+        text = render_text(PowertrainBlock().render_block(
+            self.frame, self.snap, self.cfg, width=100, height=18), width=100)
+        for needle in ("+82.0kPa", "4.8bar", "102°C", "91°C",
+                       "42.3/ 60.0L", "slip   +100rpm", "Shift 6800rpm", "█"):
             self.assertIn(needle, text)
+
+    def test_stale_panels_are_marked(self):
+        # Always-on/stream: old values must not look live.
+        for block in (TyresBlock(), DriveBlock(), DynamicsBlock(),
+                      PowertrainBlock()):
+            text = render_text(block.render_block(
+                self.frame, self.snap, self.cfg, width=100, height=25,
+                stale_age=12.0), width=100)
+            self.assertIn("STALE 12s", text)
+        text = render_text(ReferenceBlock().render_block(
+            self.frame, self.snap, self.cfg, width=200, stale_age=12.0),
+            width=200)
+        self.assertIn("STALE 12.0s", text)
 
     def test_no_frame_panels_keep_fixed_height(self):
         empty = RuntimeState()
         for block in (TyresBlock(), DriveBlock(), DynamicsBlock(), PowertrainBlock()):
-            with_frame = render_text(block.render_block(self.frame, self.snap, self.cfg))
-            without = render_text(block.render_block(None, empty, self.cfg))
+            with_frame = render_text(block.render_block(
+                self.frame, self.snap, self.cfg, width=100, height=25), width=100)
+            without = render_text(block.render_block(
+                None, empty, self.cfg, width=100, height=25), width=100)
             self.assertEqual(len(with_frame.splitlines()), len(without.splitlines()))
 
 
@@ -125,7 +146,7 @@ class StatusBarTest(unittest.TestCase):
 
 class AppModesTest(unittest.IsolatedAsyncioTestCase):
     async def test_demo_tabs_help_and_sizes(self):
-        for width, height in ((160, 45), (120, 36), (80, 30)):
+        for width, height in ((200, 50), (160, 45), (120, 36), (80, 30)):
             cfg = build_config(cli={"mode": "demo"})
             app = GT7App(cfg)
             async with app.run_test(size=(width, height)) as pilot:
@@ -136,7 +157,7 @@ class AppModesTest(unittest.IsolatedAsyncioTestCase):
                     dashboard = app.query_one("#dashboard-root")
                     self.assertEqual(dashboard.max_scroll_y, 0,
                                      f"overview scrolls at {width}x{height}")
-                if width != 160:
+                if width != 200:
                     continue
                 for key, tab in (("2", "tab-tyres"), ("3", "tab-detail"), ("1", "tab-dashboard")):
                     await pilot.press(key)
@@ -148,6 +169,17 @@ class AppModesTest(unittest.IsolatedAsyncioTestCase):
                 await pilot.press("escape")
                 await pilot.pause(0.1)
                 self.assertFalse(app.query_one("#help-panel").display)
+
+    async def test_stream_mode_hides_chrome(self):
+        cfg = build_config(cli={"mode": "demo", "stream": True})
+        self.assertTrue(cfg.stream)
+        app = GT7App(cfg)
+        async with app.run_test(size=(200, 50)) as pilot:
+            await pilot.pause(0.5)
+            self.assertTrue(app.screen.has_class("stream"))
+            self.assertFalse(app.query_one("Footer").display)
+            dashboard = app.query_one("#dashboard-root")
+            self.assertEqual(dashboard.max_scroll_y, 0)
 
 
 if __name__ == "__main__":
