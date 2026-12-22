@@ -587,9 +587,9 @@ class DriveBlock(Static):
              ("ASM", asm_on, "yellow"),
              ("HB", self._latched("HB", _flag(frame, "8e", 0x40), now), "orange3"),
              ("REV", self._latched("REV", _flag(frame, "8e", 0x20), now), "red")],
-            [("CLUTCH", _flag(frame, "8e", 0x10), "cyan"),
-             ("LIGHT", _flag(frame, "8f", 0x03), "bright_yellow"),
-             ("NIGHT", _flag(frame, "8e", 0x80), "blue"),
+            [("TURBO", _flag(frame, "8e", 0x10), "cyan"),
+             ("INGEAR", _flag(frame, "8e", 0x08), "green"),
+             ("LIGHT", _flag(frame, "8e", 0x80) or _flag(frame, "8f", 0x03), "bright_yellow"),
              ("PAUSE", _flag(frame, "8e", 0x02), "yellow")],
         ]
         for row_idx, lamp_defs in enumerate(lamp_rows):
@@ -621,13 +621,13 @@ class DriveBlock(Static):
                 f" {label} {er:+.2f}", value_style=f"bold {color}"))
             engine = frame.engine_output or 0.0
             right.append(_bar_line(
-                "Engine ", _center_bar(engine, 1.0, bar_w, "orange3"),
+                "Engine ", _center_bar(engine, 2.0, bar_w, "orange3"),
                 f" {engine:+.2f}", value_style="orange3"))
             if self._motors_seen:
                 motors = frame.motor_outputs or (0.0, 0.0, 0.0, 0.0)
                 for i, v in enumerate(motors):
                     right.append(_bar_line(
-                        f"M{i}     ", _center_bar(v, 1.0, bar_w, "bright_cyan"),
+                        f"M{i}     ", _center_bar(v, 1.5, bar_w, "bright_cyan"),
                         f" {v:+.2f}", value_style="bright_cyan"))
                 right.append(Text(f"Motors sum {sum(motors):+.2f}",
                                   style="grey70"))
@@ -697,8 +697,10 @@ class DynamicsBlock(Static):
         bar_w = max(10, right_w - 24)
         right: list[Text] = []
         if frame.wheel_rotation_rad is not None:
-            deg = math.degrees(frame.wheel_rotation_rad)
-            rate = frame.steering_rate or 0.0
+            # Telemetry steering is + = left (verified against heading
+            # change on real captures); display + = right like the G map.
+            deg = -math.degrees(frame.wheel_rotation_rad)
+            rate = -(frame.steering_rate or 0.0)
             right.append(_bar_line(
                 "Steer  ", _center_bar(deg, 180, bar_w, "bright_green", warn_at=120),
                 f" {deg:+5.0f}°", value_style="bright_green"))
@@ -723,8 +725,8 @@ class DynamicsBlock(Static):
                 f" {value:+6.2f}{unit}", value_style=color))
         av = frame.angular_velocity_xyz
         right.append(_bar_line(
-            "Yaw    ", _center_bar(av.y, 2.0, bar_w, "magenta", warn_at=1.0),
-            f" {av.y:+5.2f}rad/s", value_style="magenta"))
+            "Yaw    ", _center_bar(-av.y, 2.0, bar_w, "magenta", warn_at=1.0),
+            f" {-av.y:+5.2f}rad/s", value_style="magenta"))
         if frame.sway is not None:
             for label, value, color in (
                     ("G lat  ", snap.g_lateral, "bright_yellow"),

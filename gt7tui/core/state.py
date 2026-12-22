@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import threading
 import time
 from dataclasses import dataclass, field
@@ -95,19 +96,37 @@ class StateStore:
             if st._prev_velocity is not None:
                 dt = vel_time - st._prev_vel_time
                 if 0.001 < dt < 0.5:
-                    ax = (v[0] - st._prev_velocity[0]) / dt
-                    ay = (v[1] - st._prev_velocity[1]) / dt
-                    az = (v[2] - st._prev_velocity[2]) / dt
+                    # Car-frame G. World-axis deltas rotate with the car's
+                    # heading, which made the G map flip depending on the
+                    # course direction (verified on a 226k-frame capture).
+                    # GT7 world: +x east, +y up, +z south, so heading
+                    # atan2(vx, vz) increases turning LEFT.
+                    # Convention: g_lateral + = right turn, g_longitudinal
+                    # + = accelerating.
+                    pv = st._prev_velocity
+                    speed_prev = math.hypot(pv[0], pv[2])
+                    speed_now = math.hypot(v[0], v[2])
+                    long_acc = (speed_now - speed_prev) / dt
+                    if speed_prev > 3.0 and speed_now > 3.0:
+                        heading_prev = math.atan2(pv[0], pv[2])
+                        heading_now = math.atan2(v[0], v[2])
+                        d_heading = math.atan2(
+                            math.sin(heading_now - heading_prev),
+                            math.cos(heading_now - heading_prev))
+                        lat_acc = -speed_now * d_heading / dt
+                    else:
+                        lat_acc = 0.0
+                    vert_acc = (v[1] - pv[1]) / dt
                     # Light smoothing only - favour live responsiveness over jitter
                     # suppression; clamp implausible spikes.
                     def smooth_g(prev: float, raw: float) -> float:
-                        raw = max(-6.0, min(6.0, raw))
+                        raw = max(-3.0, min(3.0, raw))
                         val = prev * 0.35 + raw * 0.65
                         delta = max(-2.0, min(2.0, val - prev))
-                        return max(-6.0, min(6.0, prev + delta))
-                    st.g_longitudinal = smooth_g(st.g_longitudinal, ax / 9.81)
-                    st.g_lateral = smooth_g(st.g_lateral, ay / 9.81)
-                    st.g_vertical = smooth_g(st.g_vertical, az / 9.81)
+                        return max(-3.0, min(3.0, prev + delta))
+                    st.g_longitudinal = smooth_g(st.g_longitudinal, long_acc / 9.81)
+                    st.g_lateral = smooth_g(st.g_lateral, lat_acc / 9.81)
+                    st.g_vertical = smooth_g(st.g_vertical, vert_acc / 9.81)
             st._prev_velocity = v
             st._prev_vel_time = vel_time
             # lap timing

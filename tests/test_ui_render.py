@@ -91,7 +91,7 @@ class HiddenInfoPanelsTest(unittest.TestCase):
     def test_dynamics_shows_steering_degrees(self):
         text = render_text(DynamicsBlock().render_block(
             self.frame, self.snap, self.cfg, width=100, height=18), width=100)
-        self.assertIn("+24°", text)
+        self.assertIn("-24°", text)  # telemetry + = left, display + = right
         self.assertIn("RideH   110mm", text)
         self.assertIn("●", text)  # G map dot
 
@@ -271,3 +271,31 @@ class AppModesTest(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SignConventionTest(unittest.TestCase):
+    """Signs verified on a 226k-frame real capture (2026-12-23):
+    telemetry steering/yaw are + = left, display is + = right;
+    G is car-frame (+lat = right turn, +long = accelerating)."""
+
+    def test_steering_display_right_positive(self):
+        cfg = build_config(cli={"mode": "demo"})
+        snap = RuntimeState(connected=True, last_packet_time=time.time())
+        frame = sample_frame()
+        frame.wheel_rotation_rad = -0.5  # right turn in telemetry sign
+        text = render_text(DynamicsBlock().render_block(
+            frame, snap, cfg, width=96, height=18))
+        self.assertIn("+29°", text)
+
+    def test_g_car_frame(self):
+        from gt7tui.core.decoder import TelemetryFrame, Vector3
+        from gt7tui.core.state import StateStore
+        store = StateStore()
+        # Heading south (+z), then veering west (-x): a right turn.
+        for i, v in enumerate([(0.0, 0.0, 20.0), (-1.0, 0.0, 20.0),
+                               (-2.0, 0.0, 20.0), (-3.0, 0.0, 20.0)]):
+            frame = TelemetryFrame(car_id=1, packet_id=i,
+                                   velocity_xyz=Vector3(*v))
+            store.update_frame(frame, packet_ts=i * 0.1)
+        snap = store.snapshot()
+        self.assertGreater(snap.g_lateral, 0.1)  # right turn = +lat
