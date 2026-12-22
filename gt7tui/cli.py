@@ -32,6 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--live", metavar="PS4_IP", dest="live_ip", help="Live mode: connect to PS4 GT7 telemetry at given IP address")
     mode.add_argument("--demo", action="store_true", help="Demo mode: show continuously varying mock telemetry (no network)")
     mode.add_argument("--replay", metavar="FILE", dest="replay_path", help="Replay mode: play back a recorded capture file")
+    mode.add_argument("--probe", metavar="PS4_IP", dest="probe_ip", help="Probe mode: diagnose live reception (tries each heartbeat, prints what arrives) and exit")
     parser.add_argument("--record", metavar="FILE", dest="record_path", help="Record raw UDP packets to file (live mode only)")
     parser.add_argument("--speed", type=float, default=None, help="Replay speed multiplier (default: 1.0, replay mode)")
     parser.add_argument("--bind", default=None, help="UDP bind address (default: 0.0.0.0)")
@@ -54,6 +55,15 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         print(f"gt7tui {__version__}")
         return 0
+
+    if args.probe_ip:
+        from .core.probe import run_probe
+
+        return run_probe(
+            args.probe_ip,
+            recv_port=args.recv_port or 33740,
+            send_port=args.send_port or 33739,
+        )
 
     if not args.live_ip and not args.demo and not args.replay_path:
         parser.print_help(sys.stdout)
