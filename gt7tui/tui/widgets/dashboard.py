@@ -456,13 +456,13 @@ class DriveBlock(Static):
         else:
             labels = ("THR", "out", "BRK", "out")
         columns = [
-            (labels[0], frame.throttle, "bright_green"),
-            (labels[1], thr_phys, "green"),
+            (labels[0], thr_phys, "bright_green"),
+            (labels[1], frame.throttle, "green"),
             (labels[2], frame.brake, "bright_red"),
             (labels[3], brk_phys, "red"),
         ]
         gaps = [
-            None if thr_phys is None else (frame.throttle, thr_phys),
+            None if thr_phys is None else (thr_phys, frame.throttle),
             None if brk_phys is None else (frame.brake, brk_phys),
         ]
         left: list[Text] = []
@@ -523,7 +523,8 @@ class DriveBlock(Static):
                 t.append(f"  {flag}", style="bold yellow")
             return t
 
-        left.append(gap_text("THR", frame.throttle, thr_phys,
+        left.append(gap_text("THR", thr_phys if thr_phys is not None else frame.throttle,
+                             frame.throttle if thr_phys is not None else None,
                              "TCS" if tcs_on else ""))
         left.append(gap_text("BRK", frame.brake, brk_phys,
                              "ASM" if asm_on else ""))

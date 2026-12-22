@@ -241,7 +241,7 @@ class DetailPane(Container):
             if f.throttle_filtered is not None:
                 ft.add_row(Text.assemble(("thr/brk  ", "grey70"),
                                          (f"{f.throttle_filtered:3d} / {f.brake_filtered:3d}", "cyan"),
-                                         ("  (physical)", "grey50")))
+                                         ("  (demand)", "grey50")))
             if f.wheel_rotation_rad is not None:
                 ft.add_row(meter("steer rad", f.wheel_rotation_rad, 3.2))
             if f.steering_rate is not None:
