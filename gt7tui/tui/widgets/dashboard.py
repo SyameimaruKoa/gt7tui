@@ -936,7 +936,8 @@ class WaitingBlock(Static):
             detail = "no packets received yet"
         else:
             headline = "WAITING"
-            detail = f"telemetry stopped {age:.0f}s ago" if age else "telemetry stopped"
+            detail = (f"telemetry stopped {age:.0f}s ago"
+                      if age and age > 5.0 else "in menu / not on track")
         lines: list[Text] = [Text("")] * max(0, inner_h // 2 - 3)
         lines.append(Text(headline.center(inner_w), style="bold bright_yellow"))
         lines.append(Text(""))
@@ -963,6 +964,9 @@ class DashboardPane(ScrollableContainer):
         self.powertrain = PowertrainBlock(id="block-powertrain")
         self.waiting = WaitingBlock(id="block-waiting")
         self._waiting_shown = False
+        self._menu_since: float | None = None
+        self._frozen_sig: tuple | None = None
+        self._frozen_since: float | None = None
 
     def compose(self) -> ComposeResult:
         yield self.waiting
@@ -984,10 +988,33 @@ class DashboardPane(ScrollableContainer):
             age = time.time() - snap.last_packet_time
             if age > 2.5:
                 stale_age = age
-        # Telemetry stopped (menu/loading): after a short grace period
-        # replace the frozen dashboard with a waiting screen. The 2.5-5 s
-        # window keeps the dimmed STALE panels for brief dropouts.
-        waiting = frame is None or (age is not None and age > 5.0)
+        # Waiting screen. Real captures show the menu does NOT stop the
+        # packets: they keep arriving with incrementing packet IDs but
+        # frozen content, flags 0x00 and lap -1 (verified over 87k
+        # frames; flags 0 + lap -1 never occurs while racing). So wait
+        # on any of: no frame yet, packets stopped >5 s, menu state
+        # sustained >2 s, or content frozen >5 s (paused excluded: that
+        # keeps the PAUSED dashboard).
+        now = time.time()
+        menu = frame is not None and frame.flags_8e == 0 and frame.current_lap < 0
+        if menu:
+            if self._menu_since is None:
+                self._menu_since = now
+        else:
+            self._menu_since = None
+        frozen = False
+        if frame is not None and not frame.flags_8e & 0x02:
+            sig = (frame.position_xyz.x, frame.position_xyz.y,
+                   frame.position_xyz.z, frame.speed_kph, frame.rpm)
+            if sig == self._frozen_sig:
+                frozen = (self._frozen_since is not None
+                          and now - self._frozen_since > 5.0)
+            else:
+                self._frozen_sig = sig
+                self._frozen_since = now
+        waiting = (frame is None or (age is not None and age > 5.0)
+                   or (self._menu_since is not None and now - self._menu_since > 2.0)
+                   or frozen)
         if waiting != self._waiting_shown:
             self._waiting_shown = waiting
             self.waiting.styles.display = "block" if waiting else "none"
