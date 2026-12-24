@@ -878,18 +878,8 @@ class PowertrainBlock(Static):
         if frame.oil_pressure_bar < 1.0 and frame.rpm > 1000 and inner_w >= 72:
             lines[-1].append(" ")
             lines[-1].append_text(_lamp("LOW OILP", True, "red"))
-        lines.append(_bar_line(
-            "OilT   ",
-            _hbar(frame.oil_temp_c, 0, 160, bar_w,
-                  zones=[(60, "cyan"), (120, "green"), (140, "yellow"),
-                         (1e9, "red")]),
-            f" {frame.oil_temp_c:4.0f}°C", value_style="yellow3"))
-        lines.append(_bar_line(
-            "Water  ",
-            _hbar(frame.water_temp_c, 0, 140, bar_w,
-                  zones=[(60, "cyan"), (105, "green"), (120, "yellow"),
-                         (1e9, "red")]),
-            f" {frame.water_temp_c:4.0f}°C", value_style="yellow3"))
+        # Oil/water temperatures are constant (110/85C) in every real
+        # capture; bars for them carry no information (user decision).
         if frame.is_ev:
             cur = snap.ev_last_charge if frame.fuel_or_charge <= 0 and snap.ev_last_charge > 0 else frame.fuel_or_charge
             peak = snap.ev_peak_charge if snap.ev_peak_charge > 0 else cur
