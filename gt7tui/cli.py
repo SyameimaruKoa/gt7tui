@@ -19,12 +19,12 @@ def build_parser() -> argparse.ArgumentParser:
             "  python -m gt7tui --live 192.168.1.50\n"
             "  python -m gt7tui --live 192.168.1.50 --record capture.gt7cap\n"
             "  python -m gt7tui --replay capture.gt7cap\n"
-            "  python -m gt7tui --demo\n\n"
+            "  python -m gt7tui --demo\n  python -m gt7tui --live 192.168.1.50 --stream\n\n"
             "Modes are exclusive: --live <PS4_IP>, --demo, or --replay <file>.\n"
             "--record <file> can be used with --live to save raw UDP packets for later replay.\n"
             "Configuration file (optional): ./gt7tui.json (fixed path, JSON).\n"
             "Priority: defaults < gt7tui.json < CLI options.\n"
-            "Keys: q quit, r reconnect (live), 1/2/3 or tab switch views, ? help."
+            "Keys: q quit, r reconnect (live), 1 Overview / 2 Tyres / 3 Detail, ? help, Esc close help."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -32,6 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--live", metavar="PS4_IP", dest="live_ip", help="Live mode: connect to PS4 GT7 telemetry at given IP address")
     mode.add_argument("--demo", action="store_true", help="Demo mode: show continuously varying mock telemetry (no network)")
     mode.add_argument("--replay", metavar="FILE", dest="replay_path", help="Replay mode: play back a recorded capture file")
+    mode.add_argument("--probe", metavar="PS4_IP", dest="probe_ip", help="Probe mode: diagnose live reception (tries each heartbeat, prints what arrives) and exit")
     parser.add_argument("--record", metavar="FILE", dest="record_path", help="Record raw UDP packets to file (live mode only)")
     parser.add_argument("--speed", type=float, default=None, help="Replay speed multiplier (default: 1.0, replay mode)")
     parser.add_argument("--bind", default=None, help="UDP bind address (default: 0.0.0.0)")
@@ -40,6 +41,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--heartbeat", choices=["A", "B", "~"], default=None, help="Heartbeat type: A=0x128, B=0x13C, ~=0x158 (default: ~)")
     parser.add_argument("--timeout", type=float, default=None, help="UDP receive timeout seconds (default: 10.0)")
     parser.add_argument("--refresh-hz", type=float, default=None, help="UI refresh rate upper bound in Hz (default: 20.0)")
+    parser.add_argument("--stream", action="store_true", help="Stream/always-on mode: overview only, no tab bar or footer, fixed layout")
     parser.add_argument("--version", action="store_true", help="Show version and exit")
     return parser
 
@@ -53,6 +55,15 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         print(f"gt7tui {__version__}")
         return 0
+
+    if args.probe_ip:
+        from .core.probe import run_probe
+
+        return run_probe(
+            args.probe_ip,
+            recv_port=args.recv_port or 33740,
+            send_port=args.send_port or 33739,
+        )
 
     if not args.live_ip and not args.demo and not args.replay_path:
         parser.print_help(sys.stdout)
@@ -80,6 +91,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "record_path": args.record_path,
         "replay_path": args.replay_path,
         "replay_speed": args.speed,
+        "stream": True if args.stream else None,
     }
     file_cfg = load_file_config()
     cfg = build_config(file_cfg=file_cfg, cli=cli)

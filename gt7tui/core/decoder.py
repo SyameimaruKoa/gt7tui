@@ -326,6 +326,10 @@ def drivetrain_layout(frame: TelemetryFrame, slip_threshold: float = 1.05) -> st
             return "RWD"
         if min(fe, re) >= 0.01 and abs(fe - re) <= 0.05:
             return "AWD"
+        if fe > 3.0 * re:
+            return "FWD"
+        if re > 3.0 * fe:
+            return "RWD"
         return "AWD?"
     # Only one axle clearly above 1.0
     return "FWD" if fe > re else "RWD"
@@ -392,11 +396,14 @@ def has_energy_recovery(frame: TelemetryFrame) -> bool:
 
 
 # Flag bit meanings per user observation (overrides PDTools guesses)
+# Verified against 241k real frames (2026-12-23): 0x10 tracks turbo
+# presence (not clutch), 0x08 is in-gear, 0x80 is lights active.
 FLAG8E_BITS = {
-    0x80: "Night/Day",
+    0x80: "Lights",
     0x40: "Handbrake",
     0x20: "RevLimit",
-    0x10: "ClutchOff",
+    0x10: "HasTurbo",
+    0x08: "InGear",
     0x04: "Loading",
     0x02: "Paused",
     0x01: "Racing",

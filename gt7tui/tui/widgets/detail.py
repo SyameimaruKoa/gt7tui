@@ -100,6 +100,7 @@ class DetailPane(Container):
             st.add_row(Text.assemble(("RideH: ", "grey70"), (f"{f.ride_height_mm:5.1f} mm", "yellow")))
             # analog mini meters
             st.add_row(_mag_meter("OilP", f.oil_pressure_bar, 10.0, "b", "yellow3"))
+            st.add_row(Text.assemble(("Oil temp: ", "grey70"), (f"{f.oil_temp_c:.0f}°C", "yellow3"), ("   Water temp: ", "grey70"), (f"{f.water_temp_c:.0f}°C", "cyan")))
             st.add_row(_mag_meter("Thro", f.throttle, 100.0, "%", "green"))
             st.add_row(_mag_meter("Brak", f.brake, 100.0, "%", "red"))
             st.add_row(_mag_meter("Clut", min(1.5, max(0.0, f.clutch)) * 100.0 / 150.0 if f.clutch > 1.5 else f.clutch * 100.0, 100.0, "%", "blue"))
@@ -144,7 +145,7 @@ class DetailPane(Container):
                 mark = " ◀" if active else ""
                 style = "bold bright_yellow" if active else "grey50"
                 gt.add_row(Text(f"{g}: N/A (not broadcast){mark}", style=style))
-            gt.add_row(Text(f"final: {f.gear_ratio_unknown:7.3f}", style="grey50"))
+            gt.add_row(Text(f"unk:   {f.gear_ratio_unknown:7.3f}", style="grey50"))
         else:
             gt.add_row(Text("No data", style="dim"))
         self.gearing.update(_panel(gt, title="Gearing", border_style="magenta"))
@@ -240,7 +241,7 @@ class DetailPane(Container):
             if f.throttle_filtered is not None:
                 ft.add_row(Text.assemble(("thr/brk  ", "grey70"),
                                          (f"{f.throttle_filtered:3d} / {f.brake_filtered:3d}", "cyan"),
-                                         ("  (physical)", "grey50")))
+                                         ("  (demand)", "grey50")))
             if f.wheel_rotation_rad is not None:
                 ft.add_row(meter("steer rad", f.wheel_rotation_rad, 3.2))
             if f.steering_rate is not None:

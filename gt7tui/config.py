@@ -124,6 +124,7 @@ class AppConfig:
     record_path: str | None = None
     replay_path: str | None = None
     replay_speed: float = 1.0
+    stream: bool = False
 
 
 def load_file_config(path: Path = DEFAULT_CONFIG_PATH) -> dict[str, Any]:
@@ -152,7 +153,7 @@ def build_config(file_cfg: dict[str, Any] | None = None, cli: dict[str, Any] | N
                 continue
             if k in ("bind", "recv_port", "send_port", "timeout", "heartbeat_interval_packets", "heartbeat"):
                 cli_net[k] = v
-            elif k in ("refresh_hz", "layout"):
+            elif k in ("refresh_hz", "layout", "stream"):
                 cli_ui[k] = v
             elif k in ("mode", "ps_ip", "record_path", "replay_path", "replay_speed"):
                 merged[k] = v
@@ -185,4 +186,5 @@ def build_config(file_cfg: dict[str, Any] | None = None, cli: dict[str, Any] | N
         record_path=merged.get("record_path"),
         replay_path=merged.get("replay_path"),
         replay_speed=float(merged.get("replay_speed", 1.0)),
+        stream=bool(ui.get("stream", False)),
     )

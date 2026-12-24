@@ -7,7 +7,7 @@ from typing import Callable, Optional
 
 from .capture import CaptureWriter, DIR_RECV, DIR_SEND
 from .decoder import TelemetryFrame, decode_packet
-from .protocol import decrypt_packet, HEARTBEAT_TILDE, HEARTBEAT_A
+from .protocol import decrypt_packet_auto, HEARTBEAT_TILDE, HEARTBEAT_A
 from .state import StateStore
 
 
@@ -82,7 +82,7 @@ class LiveReceiver:
                 try:
                     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
                     sock.bind((self.bind, self.recv_port))
-                    sock.settimeout(self.timeout)
+                    sock.settimeout(min(self.timeout, 1.0))
                     self._sock = sock
                     self.store.set_source("live")
                     self.store.mark_waiting("waiting for packets")
@@ -99,16 +99,11 @@ class LiveReceiver:
                         except OSError:
                             break
                         self.store.mark_packet()
-                        if self._recorder:
-                            try:
-                                self._recorder.write(data, direction=DIR_RECV, port=self.recv_port)
-                            except Exception:
-                                pass
                         pkt_count += 1
                         if pkt_count >= self.heartbeat_interval_packets:
                             self._send_heartbeat(sock)
                             pkt_count = 0
-                        ddata = decrypt_packet(data, self.heartbeat)
+                        ddata, _hb = decrypt_packet_auto(data)
                         if not ddata:
                             self.store.mark_dropped()
                             continue
@@ -128,6 +123,16 @@ class LiveReceiver:
                                     self.store.mark_dropped()
                                     continue
                         last_pkt_id = frame.packet_id
+                        # Recording: menu/paused packets are frozen repeats
+                        # (verified on real captures) and only waste space.
+                        # Timestamps of the surrounding racing packets keep
+                        # the gap visible on replay.
+                        menu = frame.flags_8e == 0 and frame.current_lap < 0
+                        if self._recorder and not menu and not frame.flags_8e & 0x02:
+                            try:
+                                self._recorder.write(data, direction=DIR_RECV, port=self.recv_port)
+                            except Exception:
+                                pass
                         self.store.update_frame(frame)
                 except Exception as e:
                     self.store.mark_waiting(str(e))

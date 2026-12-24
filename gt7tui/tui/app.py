@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import time
+
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Container, Horizontal, Vertical
-from textual.widgets import Footer, Header, Static, TabbedContent, TabPane
+from textual.widgets import Footer, Static, TabbedContent, TabPane
 
 from ..config import AppConfig
 from ..core.demo import DemoSource
@@ -21,6 +22,16 @@ class GT7App(App):
     CSS = """
     Screen {
         layout: vertical;
+        background: black;
+        color: white;
+    }
+    /* Stream/always-on: no tab bar, no footer; the status line stays so
+       RECV/STALE/DEMO is always visible to viewers. */
+    .stream Footer {
+        display: none;
+    }
+    .stream Tabs {
+        display: none;
     }
     #status {
         height: 1;
@@ -30,35 +41,67 @@ class GT7App(App):
     #main-tabs {
         height: 1fr;
     }
-    .panel {
+    #help-panel {
+        dock: bottom;
+        height: auto;
+        background: $panel;
         border: round $primary;
         padding: 0 1;
-        height: auto;
-    }
-    .title {
-        text-style: bold;
     }
     #dashboard-root, #tyres-root, #detail-root {
         height: 1fr;
         overflow-y: auto;
     }
-    /* Dashboard uses a grid: 1 / 2 / 3 columns depending on terminal width. */
+    /* Overview: everything on one screen. Pedals/intervention/drive/
+       electric is the biggest panel; bars scale to the terminal. */
+    #block-reference {
+        height: 3;
+    }
+    #block-waiting {
+        height: 1fr;
+        display: none;
+    }
     #dash-cols {
+        height: 1fr;
+        layout: horizontal;
+    }
+    .tiny #dash-cols {
+        layout: vertical;
         height: auto;
     }
     .dash-col {
-        height: auto;
-    }
-    .ultra #dash-cols { layout: grid; grid-size: 3 1; }
-    .wide #dash-cols { layout: grid; grid-size: 2 2; }
-    .compact #dash-cols { layout: grid; grid-size: 2 2; }
-    .tiny #dash-cols { layout: grid; grid-size: 1 3; }
-    DashboardPane RpmBlock, DashboardPane SpeedBlock {
-        height: auto;
+        height: 1fr;
         width: 1fr;
     }
-    DashboardPane PedalsBlock, DashboardPane LapBlock, DashboardPane VehicleBlock, DashboardPane BoostBlock, DashboardPane HVBatteryBlock, DashboardPane SessionBlock, DashboardPane TyreSummaryBlock, DashboardPane GSensorBlock, DashboardPane LayoutStatsBlock {
+    .tiny .dash-col {
         height: auto;
+    }
+    #block-tyres {
+        height: 3fr;
+    }
+    #block-dynamics {
+        height: 2fr;
+    }
+    #block-drive {
+        height: 3fr;
+    }
+    #block-powertrain {
+        height: 2fr;
+    }
+    .tiny #block-tyres, .tiny #block-dynamics,
+    .tiny #block-drive, .tiny #block-powertrain {
+        height: auto;
+    }
+    TyresPane Horizontal {
+        height: auto;
+        layout: horizontal;
+    }
+    TyresPane Horizontal > Static {
+        width: 1fr;
+        height: auto;
+    }
+    .tiny TyresPane Horizontal {
+        layout: vertical;
     }
     DetailPane {
         layout: vertical;
@@ -68,6 +111,10 @@ class GT7App(App):
     }
     DetailPane > Vertical > Horizontal {
         height: 1fr;
+    }
+    .tiny DetailPane > Vertical > Horizontal {
+        layout: vertical;
+        height: auto;
     }
     DetailPane Static {
         height: auto;
@@ -93,7 +140,6 @@ class GT7App(App):
         height: 1fr;
         overflow-y: auto;
     }
-    /* Let the lower (data-heavy) row take more vertical room than the top row */
     DetailPane > Vertical > Horizontal.top-row {
         height: 1fr;
     }
@@ -105,10 +151,11 @@ class GT7App(App):
     BINDINGS = [
         Binding("q", "quit", "Quit"),
         Binding("r", "reconnect", "Reconnect"),
-        Binding("1", "tab_dashboard", "Dashboard", show=False),
-        Binding("2", "tab_tyres", "Tyres", show=False),
-        Binding("3", "tab_detail", "Detail", show=False),
+        Binding("1", "tab_dashboard", "Overview"),
+        Binding("2", "tab_tyres", "Tyres"),
+        Binding("3", "tab_detail", "Detail"),
         Binding("?", "help_panel", "Help"),
+        Binding("escape", "help_close", "Close help", show=False),
     ]
 
     def __init__(self, config: AppConfig) -> None:
@@ -124,31 +171,52 @@ class GT7App(App):
         self.detail: DetailPane | None = None
         self._help_visible = False
         self._help_widget: Static | None = None
+        self._layout = ""
+        self._last_rendered_packet = -2
+        self._last_render_mono = 0.0
 
     def compose(self) -> ComposeResult:
         self.status_bar = StatusBar(id="status")
         yield self.status_bar
-        with TabbedContent(id="main-tabs", initial="tab-dashboard"):
-            with TabPane("Dashboard", id="tab-dashboard"):
-                self.dashboard = DashboardPane(self.config, id="dashboard-root")
-                yield self.dashboard
-            with TabPane("Tyres", id="tab-tyres"):
-                self.tyres = TyresPane(self.config, id="tyres-root")
-                yield self.tyres
-            with TabPane("Detail", id="tab-detail"):
-                self.detail = DetailPane(self.config, id="detail-root")
-                yield self.detail
+        show = self.config.show or {}
+        if self.config.stream:
+            show = {"dashboard": True, "tyres": False, "detail": False}
+        panes = []
+        if show.get("dashboard", True):
+            panes.append("tab-dashboard")
+        if show.get("tyres", True):
+            panes.append("tab-tyres")
+        if show.get("detail", True):
+            panes.append("tab-detail")
+        if not panes:
+            panes = ["tab-dashboard"]
+        with TabbedContent(id="main-tabs", initial=panes[0]):
+            if "tab-dashboard" in panes:
+                with TabPane("Overview", id="tab-dashboard"):
+                    self.dashboard = DashboardPane(self.config, id="dashboard-root")
+                    yield self.dashboard
+            if "tab-tyres" in panes:
+                with TabPane("Tyres", id="tab-tyres"):
+                    self.tyres = TyresPane(self.config, id="tyres-root")
+                    yield self.tyres
+            if "tab-detail" in panes:
+                with TabPane("Detail", id="tab-detail"):
+                    self.detail = DetailPane(self.config, id="detail-root")
+                    yield self.detail
         self._help_widget = Static("", id="help-panel")
         self._help_widget.display = False
         yield self._help_widget
         yield Footer()
 
     def on_mount(self) -> None:
+        if self.config.stream:
+            self.screen.add_class("stream")
         self.title = "gt7tui"
         sub = f"mode={self.config.mode}"
         if self.config.record_path:
             sub += f" rec={self.config.record_path}"
         self.sub_title = sub
+        self._apply_layout_mode()
         self._start_source()
         hz = max(1.0, float(self.config.refresh_hz))
         self.set_interval(1.0 / hz, self._tick)
@@ -193,11 +261,12 @@ class GT7App(App):
             self.replay = None
 
     def _layout_mode(self) -> str:
+        # Width alone decides the column shape; a short terminal scrolls the
+        # overview instead of also shrinking every gauge.
         w = self.size.width
-        h = self.size.height
-        if w < 80:
+        if w < 110:
             return "tiny"
-        if w < 110 or h < 32:
+        if w < 130:
             return "compact"
         if w < 180:
             return "wide"
@@ -205,10 +274,10 @@ class GT7App(App):
 
     def _apply_layout_mode(self) -> str:
         mode = self._layout_mode()
-        self.screen.set_class(mode == "tiny", "tiny")
-        self.screen.set_class(mode == "compact", "compact")
-        self.screen.set_class(mode == "wide", "wide")
-        self.screen.set_class(mode == "ultra", "ultra")
+        if mode != self._layout:
+            self._layout = mode
+            for name in ("tiny", "compact", "wide", "ultra"):
+                self.screen.set_class(mode == name, name)
         return mode
 
     def on_resize(self, event) -> None:
@@ -217,13 +286,24 @@ class GT7App(App):
     def _tick(self) -> None:
         layout = self._apply_layout_mode()
         snap = self.store.snapshot()
+        now = time.monotonic()
+        if (snap.last_packet_id == self._last_rendered_packet
+                and now - self._last_render_mono < 1.0):
+            return
+        self._last_rendered_packet = snap.last_packet_id
+        self._last_render_mono = now
         if self.status_bar:
             self.status_bar.update_view(snap, self.config)
-        if self.dashboard:
+        # Only the visible pane is rebuilt; hidden panes catch up on switch.
+        active = None
+        tabs = self.query("#main-tabs")
+        if tabs:
+            active = tabs.first(TabbedContent).active
+        if active == "tab-dashboard" and self.dashboard:
             self.dashboard.update_view(snap, self.config, layout=layout)
-        if self.tyres:
+        elif active == "tab-tyres" and self.tyres:
             self.tyres.update_view(snap, self.config)
-        if self.detail:
+        elif active == "tab-detail" and self.detail:
             self.detail.update_view(snap, self.config)
 
     def on_unmount(self) -> None:
@@ -234,17 +314,23 @@ class GT7App(App):
             self.store.mark_waiting("reconnecting")
             self._start_source()
 
+    def _switch_tab(self, tab_id: str) -> None:
+        tabs = self.query("#main-tabs")
+        if not tabs:
+            return
+        content = tabs.first(TabbedContent)
+        if content.query(f"#{tab_id}"):
+            content.active = tab_id
+            self._tick()
+
     def action_tab_dashboard(self) -> None:
-        tabs = self.query_one("#main-tabs", TabbedContent)
-        tabs.active = "tab-dashboard"
+        self._switch_tab("tab-dashboard")
 
     def action_tab_tyres(self) -> None:
-        tabs = self.query_one("#main-tabs", TabbedContent)
-        tabs.active = "tab-tyres"
+        self._switch_tab("tab-tyres")
 
     def action_tab_detail(self) -> None:
-        tabs = self.query_one("#main-tabs", TabbedContent)
-        tabs.active = "tab-detail"
+        self._switch_tab("tab-detail")
 
     def action_help_panel(self) -> None:
         if not self._help_widget:
@@ -252,13 +338,20 @@ class GT7App(App):
         self._help_visible = not self._help_visible
         if self._help_visible:
             self._help_widget.update(
-                "[b]Keys[/b]  q: quit  r: reconnect(live)  1/2/3: tabs  ?: help\n"
+                "[b]Keys[/b]  q: quit  r: reconnect(live)  1: Overview  2: Tyres  3: Detail  ?: help  Esc: close\n"
+                "[b]Overview[/b] hidden-in-game values as thick bars with numbers; "
+                "pedals/intervention/drive/electric is the biggest panel.\n"
+                "[b]Stream[/b] --stream: overview only, no tabs/footer; stale feeds dim with STALE age.\n"
                 "[b]Modes[/b] --live <PS4_IP> [--record file]  --replay <file> [--speed N]  --demo\n"
-                "[b]Config[/b] ./gt7tui.json (fixed path, optional)\n"
-                "[b]Ports[/b] recv 33740 / send 33739 (defaults)"
+                "[b]Config[/b] ./gt7tui.json (fixed path, optional)   [b]Ports[/b] recv 33740 / send 33739"
             )
             self._help_widget.display = True
         else:
+            self._help_widget.display = False
+
+    def action_help_close(self) -> None:
+        if self._help_widget and self._help_visible:
+            self._help_visible = False
             self._help_widget.display = False
 
 

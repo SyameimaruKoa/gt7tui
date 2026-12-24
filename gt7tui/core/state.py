@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import threading
 import time
 from dataclasses import dataclass, field
@@ -29,6 +30,9 @@ class RuntimeState:
     current_car_id: int = -1
     ev_peak_charge: float = 0.0
     ev_last_charge: float = 0.0
+    fuel_lap_start: float = -1.0
+    fuel_per_lap: float = 0.0
+    fuel_lap_history: list[float] = field(default_factory=list)
 
     # G sensor (derived from velocity delta): lateral, longitudinal, vertical in G
     g_lateral: float = 0.0
@@ -41,7 +45,17 @@ class RuntimeState:
     layout_speed: dict[str, float] = field(default_factory=dict)
     layout_total: int = 0
     _prev_velocity: tuple[float, float, float] | None = None
+    _last_mono: float = 0.0
     _prev_vel_time: float = 0.0
+    # Intervention totals and peak G for the current car/session.
+    racing_time_s: float = 0.0
+    tcs_time_s: float = 0.0
+    asm_time_s: float = 0.0
+    tcs_count: int = 0
+    asm_count: int = 0
+    peak_g_lat: float = 0.0
+    peak_g_long: float = 0.0
+    _prev_flags_8f: int = 0
 
 
 class StateStore:
@@ -67,6 +81,9 @@ class StateStore:
                 st.current_car_id = frame.car_id
                 st.ev_peak_charge = 0.0
                 st.ev_last_charge = 0.0
+                st.fuel_lap_start = -1.0
+                st.fuel_per_lap = 0.0
+                st.fuel_lap_history = []
                 st.layout_counts = {}
                 st.layout_throttle = {}
                 st.layout_speed = {}
@@ -76,12 +93,42 @@ class StateStore:
                 st.g_lateral = 0.0
                 st.g_longitudinal = 0.0
                 st.g_vertical = 0.0
+                st.racing_time_s = 0.0
+                st.tcs_time_s = 0.0
+                st.asm_time_s = 0.0
+                st.tcs_count = 0
+                st.asm_count = 0
+                st.peak_g_lat = 0.0
+                st.peak_g_long = 0.0
+                st._prev_flags_8f = 0
+            # EV charge jumps at session boundaries (0->80->192 in real
+            # captures); a jump means a new session, so reset the peak
+            # instead of carrying a stale denominator across sessions.
+            if frame.is_ev and st.ev_last_charge > 0 and abs(
+                    frame.fuel_or_charge - st.ev_last_charge) > 5.0:
+                st.ev_peak_charge = 0.0
             # EV battery: track peak charge this session to derive SOC
             if frame.is_ev:
                 if frame.fuel_or_charge > st.ev_peak_charge:
                     st.ev_peak_charge = frame.fuel_or_charge
                 if frame.fuel_or_charge > 0:
                     st.ev_last_charge = frame.fuel_or_charge
+            # Fuel use per lap (real captures: 3.6-21.9 L/lap when
+            # consumption is on, exactly 0 when off). Only a completed
+            # lap with a real drop counts.
+            if not frame.is_ev and frame.current_lap > 0:
+                if st.fuel_lap_start < 0 or frame.current_lap != st.current_lap_seen:
+                    if st.fuel_lap_start > 0:
+                        used = st.fuel_lap_start - frame.fuel_or_charge
+                        if used > 0.5:
+                            # Median over completed laps: partial laps
+                            # (pit, session edges) would skew a single
+                            # reading (seen 1.1-21.9 in one capture).
+                            st.fuel_lap_history = (
+                                st.fuel_lap_history + [used])[-5:]
+                            hist = sorted(st.fuel_lap_history)
+                            st.fuel_per_lap = hist[len(hist) // 2]
+                    st.fuel_lap_start = frame.fuel_or_charge
             # Drivetrain layout statistics (on-demand AWD detection)
             lay = drivetrain_layout(frame)
             st.layout_counts[lay] = st.layout_counts.get(lay, 0) + 1
@@ -95,22 +142,66 @@ class StateStore:
             if st._prev_velocity is not None:
                 dt = vel_time - st._prev_vel_time
                 if 0.001 < dt < 0.5:
-                    ax = (v[0] - st._prev_velocity[0]) / dt
-                    ay = (v[1] - st._prev_velocity[1]) / dt
-                    az = (v[2] - st._prev_velocity[2]) / dt
+                    # Car-frame G. World-axis deltas rotate with the car's
+                    # heading, which made the G map flip depending on the
+                    # course direction (verified on a 226k-frame capture).
+                    # GT7 world: +x east, +y up, +z south, so heading
+                    # atan2(vx, vz) increases turning LEFT.
+                    # Convention: g_lateral + = right turn, g_longitudinal
+                    # + = accelerating.
+                    pv = st._prev_velocity
+                    speed_prev = math.hypot(pv[0], pv[2])
+                    speed_now = math.hypot(v[0], v[2])
+                    long_acc = (speed_now - speed_prev) / dt
+                    if speed_prev > 3.0 and speed_now > 3.0:
+                        heading_prev = math.atan2(pv[0], pv[2])
+                        heading_now = math.atan2(v[0], v[2])
+                        d_heading = math.atan2(
+                            math.sin(heading_now - heading_prev),
+                            math.cos(heading_now - heading_prev))
+                        lat_acc = -speed_now * d_heading / dt
+                    else:
+                        lat_acc = 0.0
+                    vert_acc = (v[1] - pv[1]) / dt
                     # Light smoothing only - favour live responsiveness over jitter
                     # suppression; clamp implausible spikes.
                     def smooth_g(prev: float, raw: float) -> float:
-                        raw = max(-6.0, min(6.0, raw))
+                        raw = max(-5.0, min(5.0, raw))
                         val = prev * 0.35 + raw * 0.65
                         delta = max(-2.0, min(2.0, val - prev))
-                        return max(-6.0, min(6.0, prev + delta))
-                    st.g_longitudinal = smooth_g(st.g_longitudinal, ax / 9.81)
-                    st.g_lateral = smooth_g(st.g_lateral, ay / 9.81)
-                    st.g_vertical = smooth_g(st.g_vertical, az / 9.81)
+                        return max(-5.0, min(5.0, prev + delta))
+                    st.g_longitudinal = smooth_g(st.g_longitudinal, long_acc / 9.81)
+                    st.g_lateral = smooth_g(st.g_lateral, lat_acc / 9.81)
+                    st.g_vertical = smooth_g(st.g_vertical, vert_acc / 9.81)
+            # Intervention totals: only while racing (lap>0, not paused,
+            # not menu). dt from packet timestamps when replaying.
+            if frame.current_lap > 0 and not frame.flags_8e & 0x02:
+                dt_stat = vel_time - st._prev_vel_time if st._prev_velocity else 0.0
+                if 0.0 < dt_stat < 0.5:
+                    st.racing_time_s += dt_stat
+                    if frame.flags_8f & 0x08:
+                        st.tcs_time_s += dt_stat
+                    if frame.flags_8f & 0x04:
+                        st.asm_time_s += dt_stat
+                if frame.flags_8f & 0x08 and not st._prev_flags_8f & 0x08:
+                    st.tcs_count += 1
+                if frame.flags_8f & 0x04 and not st._prev_flags_8f & 0x04:
+                    st.asm_count += 1
+                # Peak from sway/surge raw, not derived G: the derived
+                # value is spiky and hits its 5g clamp in every capture
+                # (p99 already 3.4-5.0), so its peak carries no signal.
+                st.peak_g_lat = max(st.peak_g_lat, abs(frame.sway or 0.0))
+                st.peak_g_long = max(st.peak_g_long, abs(frame.surge or 0.0))
+            st._prev_flags_8f = frame.flags_8f
             st._prev_velocity = v
             st._prev_vel_time = vel_time
-            # lap timing
+            # lap timing. While the Paused flag is set the game repeats a
+            # frozen frame (verified on real captures: position/speed
+            # identical for 71 s), so shift the lap start forward instead
+            # of letting the current-lap clock run through the pause.
+            if frame.flags_8e & 0x02 and st.current_lap_start_mono:
+                st.current_lap_start_mono += mono - st._last_mono
+            st._last_mono = mono
             if frame.current_lap > 0:
                 if frame.current_lap != st.current_lap_seen:
                     st.current_lap_seen = frame.current_lap
@@ -170,9 +261,19 @@ class StateStore:
                 current_car_id=st.current_car_id,
                 ev_peak_charge=st.ev_peak_charge,
                 ev_last_charge=st.ev_last_charge,
+                fuel_lap_start=st.fuel_lap_start,
+                fuel_per_lap=st.fuel_per_lap,
+                fuel_lap_history=list(st.fuel_lap_history),
                 g_lateral=st.g_lateral,
                 g_longitudinal=st.g_longitudinal,
                 g_vertical=st.g_vertical,
+                racing_time_s=st.racing_time_s,
+                tcs_time_s=st.tcs_time_s,
+                asm_time_s=st.asm_time_s,
+                tcs_count=st.tcs_count,
+                asm_count=st.asm_count,
+                peak_g_lat=st.peak_g_lat,
+                peak_g_long=st.peak_g_long,
                 layout_counts=dict(st.layout_counts),
                 layout_throttle=dict(st.layout_throttle),
                 layout_speed=dict(st.layout_speed),
