@@ -354,7 +354,7 @@ class TyresBlock(Static):
             elif w.temp_c >= hot:
                 head.append_text(_lamp("HOT", True, "red"))
             temp_line = _bar_line(
-                "temp ", _hbar(w.temp_c, 0, 200, bar_w, zones=_temp_zones(cfg)),
+                "temp ", _hbar(w.temp_c, 0, 220, bar_w, zones=_temp_zones(cfg)),
                 f" {w.temp_c:4.0f}°C", value_style=f"bold {_temp_style(w.temp_c, cfg)}")
             if slip is None:
                 slip_line = _bar_line("slip ", _center_bar(0, 0.3, bar_w, "grey50"),
@@ -399,7 +399,7 @@ class TyresBlock(Static):
             for label, temp in (("Front temp ", front_t), ("Rear  temp ", rear_t),
                                 ("Left  temp ", left_t), ("Right temp ", right_t)):
                 lines.append(_bar_line(
-                    label, _hbar(temp, 0, 140, bal_w + 12, zones=_temp_zones(cfg)),
+                    label, _hbar(temp, 0, 220, bal_w + 12, zones=_temp_zones(cfg)),
                     f" {temp:4.0f}°C", value_style=_temp_style(temp, cfg)))
         lines.append(_bar_line(
             "Balance F-R temp ",
@@ -789,10 +789,10 @@ class DynamicsBlock(Static):
                     label, _center_bar(value, 3.0, bar_w, color, warn_at=2.0),
                     f" {value:+6.2f}g", value_style=color))
         right.append(_bar_line(
-            "Pitch  ", _center_bar(av.x, 2.0, bar_w, "magenta", warn_at=1.0),
+            "Pitch  ", _center_bar(_soft(av.x, 1.0), 2.0, bar_w, "magenta", warn_at=1.0),
             f" {av.x:+5.2f}rad/s", value_style="magenta"))
         right.append(_bar_line(
-            "Roll   ", _center_bar(av.z, 2.0, bar_w, "magenta", warn_at=1.0),
+            "Roll   ", _center_bar(_soft(av.z, 1.0), 2.0, bar_w, "magenta", warn_at=1.0),
             f" {av.z:+5.2f}rad/s", value_style="magenta"))
         right.append(Text(
             f"RideH {frame.ride_height_mm:5.0f}mm",
@@ -848,7 +848,7 @@ class PowertrainBlock(Static):
         if frame.has_turbo:
             lines.append(_bar_line(
                 "Boost  ",
-                _hbar(frame.boost_kpa, -100, 300, bar_w,
+                _hbar(frame.boost_kpa, -100, 350, bar_w,
                       zones=[(0, "grey50"), (150, "cyan"), (250, "yellow"),
                              (1e9, "red")]),
                 f" {frame.boost_kpa:+6.1f}kPa ({frame.boost_kpa / 100:+.2f}bar) {induction_state(frame)}",

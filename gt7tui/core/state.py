@@ -78,6 +78,12 @@ class StateStore:
                 st.g_lateral = 0.0
                 st.g_longitudinal = 0.0
                 st.g_vertical = 0.0
+            # EV charge jumps at session boundaries (0->80->192 in real
+            # captures); a jump means a new session, so reset the peak
+            # instead of carrying a stale denominator across sessions.
+            if frame.is_ev and st.ev_last_charge > 0 and abs(
+                    frame.fuel_or_charge - st.ev_last_charge) > 5.0:
+                st.ev_peak_charge = 0.0
             # EV battery: track peak charge this session to derive SOC
             if frame.is_ev:
                 if frame.fuel_or_charge > st.ev_peak_charge:
