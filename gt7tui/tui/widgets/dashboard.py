@@ -535,12 +535,12 @@ class DriveBlock(Static):
                     block = "▁▂▃▄▅▆▇█"[min(7, int(frac * 8))]
                     # Partial row inside the gap: out colour in front,
                     # yellow behind, so both levels read in one cell.
-                    bg = "yellow" if in_gap else "grey7"
+                    bg = "yellow" if in_gap else "grey19"
                     line.append(block * col_w, style=f"{color} on {bg}")
                 elif in_gap:
                     line.append("▒" * col_w, style="yellow on grey7")
                 else:
-                    line.append("░" * col_w, style="grey30 on grey7")
+                    line.append(" " * col_w, style="on grey19")
             left.append(line)
         label_line = Text()
         value_line = Text()
