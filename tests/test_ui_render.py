@@ -98,7 +98,8 @@ class HiddenInfoPanelsTest(unittest.TestCase):
     def test_powertrain_shows_numeric_hidden_values(self):
         text = render_text(PowertrainBlock().render_block(
             self.frame, self.snap, self.cfg, width=100, height=18), width=100)
-        for needle in ("+82.0kPa", "4.8bar", "102°C", "91°C",
+        # Oil/water temp bars removed: constant 110/85C in all captures.
+        for needle in ("+82.0kPa", "4.8bar",
                        "42.3/ 60.0L", "slip   +100rpm", "Shift 6800rpm", "█"):
             self.assertIn(needle, text)
 
