@@ -57,6 +57,10 @@ class GT7App(App):
     #block-reference {
         height: 3;
     }
+    #block-waiting {
+        height: 1fr;
+        display: none;
+    }
     #dash-cols {
         height: 1fr;
         layout: horizontal;

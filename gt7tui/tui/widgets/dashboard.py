@@ -922,6 +922,36 @@ class PowertrainBlock(Static):
                             stale_age)
 
 
+class WaitingBlock(Static):
+    """Full-screen waiting view shown when telemetry has stopped (menu,
+    loading, PS4 off) instead of leaving the last values on screen.
+    Large centred text so stream viewers can read the state at a glance."""
+
+    def render_waiting(self, snap: RuntimeState, age: float | None,
+                       width: int, height: int) -> Panel:
+        inner_w = max(40, width - 4)
+        inner_h = max(8, height - 2)
+        if snap.frame is None:
+            headline = "WAITING FOR TELEMETRY"
+            detail = "no packets received yet"
+        else:
+            headline = "WAITING"
+            detail = f"telemetry stopped {age:.0f}s ago" if age else "telemetry stopped"
+        lines: list[Text] = [Text("")] * max(0, inner_h // 2 - 3)
+        lines.append(Text(headline.center(inner_w), style="bold bright_yellow"))
+        lines.append(Text(""))
+        lines.append(Text(detail.center(inner_w), style="grey70"))
+        if snap.frame is not None:
+            lines.append(Text(
+                f"last car {snap.frame.car_id}   packets {snap.packets_received}"
+                .center(inner_w), style="grey50"))
+        lines.append(Text("resumes automatically on track".center(inner_w),
+                          style="grey50"))
+        return Panel(Group(*_pad_lines(lines, inner_h, inner_w)),
+                     title="gt7tui", border_style="bright_yellow")
+
+
+
 class DashboardPane(ScrollableContainer):
     def __init__(self, config: AppConfig, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
@@ -931,8 +961,11 @@ class DashboardPane(ScrollableContainer):
         self.drive = DriveBlock(id="block-drive")
         self.dynamics = DynamicsBlock(id="block-dynamics")
         self.powertrain = PowertrainBlock(id="block-powertrain")
+        self.waiting = WaitingBlock(id="block-waiting")
+        self._waiting_shown = False
 
     def compose(self) -> ComposeResult:
+        yield self.waiting
         yield self.reference
         with Horizontal(id="dash-cols"):
             with Vertical(classes="dash-col"):
@@ -946,10 +979,26 @@ class DashboardPane(ScrollableContainer):
         compact = layout in ("compact", "tiny")
         frame = snap.frame
         stale_age = None
+        age = None
         if frame is not None and snap.last_packet_time > 0:
             age = time.time() - snap.last_packet_time
             if age > 2.5:
                 stale_age = age
+        # Telemetry stopped (menu/loading): after a short grace period
+        # replace the frozen dashboard with a waiting screen. The 2.5-5 s
+        # window keeps the dimmed STALE panels for brief dropouts.
+        waiting = frame is None or (age is not None and age > 5.0)
+        if waiting != self._waiting_shown:
+            self._waiting_shown = waiting
+            self.waiting.styles.display = "block" if waiting else "none"
+            self.reference.styles.display = "none" if waiting else "block"
+            for col in self.query("#dash-cols"):
+                col.styles.display = "none" if waiting else "block"
+        if waiting:
+            size = self.size
+            self.waiting.update(self.waiting.render_waiting(
+                snap, age, width=size.width or 98, height=size.height or 40))
+            return
         defaults = {id(self.reference): 3, id(self.tyres): 24,
                     id(self.drive): 24, id(self.dynamics): 18,
                     id(self.powertrain): 18}
