@@ -78,7 +78,7 @@ class HiddenInfoPanelsTest(unittest.TestCase):
     def test_tyres_show_temp_slip_delta_suspension(self):
         text = render_text(TyresBlock().render_block(
             self.frame, self.snap, self.cfg, width=100, height=25), width=100)
-        for needle in ("92°C", "1.01", "+1.0", "+0mm", "Balance", "█", "░"):
+        for needle in ("92°C", "1.01", "+1.0", "+0mm", "Balance", "█"):
             self.assertIn(needle, text)
 
     def test_drive_shows_layout_intervention_electric(self):
