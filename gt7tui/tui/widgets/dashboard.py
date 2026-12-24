@@ -751,7 +751,7 @@ class DynamicsBlock(Static):
                 parts.append((run_char * run_len, run_style))
             left.append(Text.assemble(*parts))
         left.append(Text(f"G lat {-snap.g_lateral:+.2f}  long {-snap.g_longitudinal:+.2f}"
-            f"  pk {snap.peak_g_lat:.1f}/{snap.peak_g_long:.1f}",
+            f"  pkSway {snap.peak_g_lat:.0f}/{snap.peak_g_long:.0f}",
                          style="bright_yellow"))
 
         right_w = max(24, inner_w - map_cols - 2)

@@ -187,8 +187,11 @@ class StateStore:
                     st.tcs_count += 1
                 if frame.flags_8f & 0x04 and not st._prev_flags_8f & 0x04:
                     st.asm_count += 1
-                st.peak_g_lat = max(st.peak_g_lat, abs(st.g_lateral))
-                st.peak_g_long = max(st.peak_g_long, abs(st.g_longitudinal))
+                # Peak from sway/surge raw, not derived G: the derived
+                # value is spiky and hits its 5g clamp in every capture
+                # (p99 already 3.4-5.0), so its peak carries no signal.
+                st.peak_g_lat = max(st.peak_g_lat, abs(frame.sway or 0.0))
+                st.peak_g_long = max(st.peak_g_long, abs(frame.surge or 0.0))
             st._prev_flags_8f = frame.flags_8f
             st._prev_velocity = v
             st._prev_vel_time = vel_time
