@@ -104,8 +104,11 @@ def _hbar(value: float, lo: float, hi: float, width: int,
             char = "█"
         elif i == full and frac > 0.06:
             char = _PARTIAL[min(7, int(frac * 8))]
+            # Background fills the rest of the cell; without it the
+            # fractional edge shows a black gap before the track.
+            cell_style = f"{cell_style} on grey19"
         else:
-            char, cell_style = "░", "grey30"
+            char, cell_style = "░", "grey30 on grey7"
         if char == run_char and cell_style == run_style:
             run_len += 1
         else:
@@ -139,9 +142,9 @@ def _center_bar(value: float, limit: float, width: int = 21,
         elif (0 < offset <= span) or (span <= offset < 0):
             char, cell_style = "█", style
         elif abs(offset - span) < 0.5 and abs(span) > 0.5:
-            char, cell_style = ("▌" if span > 0 else "▐"), style
+            char, cell_style = ("▌" if span > 0 else "▐"), f"{style} on grey19"
         else:
-            char, cell_style = "░", "grey30"
+            char, cell_style = "░", "grey30 on grey7"
         if char == run_char and cell_style == run_style:
             run_len += 1
         else:
@@ -527,11 +530,12 @@ class DriveBlock(Static):
                 elif value > lo:
                     frac = (value - lo) / (hi - lo)
                     block = "▁▂▃▄▅▆▇█"[min(7, int(frac * 8))]
-                    line.append(block * col_w, style="bold yellow" if in_gap else color)
+                    line.append(block * col_w,
+                                style=("bold yellow" if in_gap else color) + " on grey19")
                 elif in_gap:
-                    line.append("▒" * col_w, style="yellow")
+                    line.append("▒" * col_w, style="yellow on grey19")
                 else:
-                    line.append("░" * col_w, style="grey30")
+                    line.append("░" * col_w, style="grey30 on grey7")
             left.append(line)
         label_line = Text()
         value_line = Text()
