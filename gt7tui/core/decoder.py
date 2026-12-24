@@ -326,6 +326,10 @@ def drivetrain_layout(frame: TelemetryFrame, slip_threshold: float = 1.05) -> st
             return "RWD"
         if min(fe, re) >= 0.01 and abs(fe - re) <= 0.05:
             return "AWD"
+        if fe > 3.0 * re:
+            return "FWD"
+        if re > 3.0 * fe:
+            return "RWD"
         return "AWD?"
     # Only one axle clearly above 1.0
     return "FWD" if fe > re else "RWD"

@@ -216,8 +216,8 @@ class ReferenceBlock(Static):
             return _panel(text, title="Reference", border_style="grey50")
         gear = _gear_text(frame.gear)
         sug = _gear_text(frame.suggested_gear) if 0 < frame.suggested_gear <= 10 else "-"
-        lap = f"{frame.current_lap if frame.current_lap >= 0 else '--'}/{frame.total_laps if frame.total_laps >= 0 else '--'}"
-        pos = f"{frame.position if frame.position >= 0 else '--'}/{frame.total_positions if frame.total_positions >= 0 else '--'}"
+        lap = f"{frame.current_lap if frame.current_lap > 0 else '--'}/{frame.total_laps if frame.total_laps > 0 else '--'}"
+        pos = f"{frame.position if frame.position > 0 else '--'}/{frame.total_positions if frame.total_positions > 0 else '--'}"
         t = Text()
         if stale_age is not None:
             t.append(f"■ STALE {stale_age:.1f}s — last values   ",
@@ -267,6 +267,9 @@ class TyresBlock(Static):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self._lamp_seen: dict[str, float] = {}
+        self._susp_car_id: int | None = None
+        self._susp_base: dict[str, float] = {}
+        self._susp_samples = 0
 
     def _latched(self, name: str, active: bool, now: float) -> bool:
         if active:
@@ -284,6 +287,15 @@ class TyresBlock(Static):
         if not frame or not frame.tyres:
             lines = _pad_lines([Text("No tyre data", style="dim")], inner_h, inner_w)
             return _panel(Group(*lines), title=title, border_style="blue")
+        if self._susp_car_id != frame.car_id:
+            self._susp_car_id = frame.car_id
+            self._susp_base = {}
+            self._susp_samples = 0
+        if self._susp_samples < 120:
+            self._susp_samples += 1
+            for k, w in frame.tyres.items():
+                prev = self._susp_base.get(k, w.suspension)
+                self._susp_base[k] = prev + (w.suspension - prev) / self._susp_samples
         roles = tyre_roles(frame, snap.g_lateral, snap.g_longitudinal)
         cell_w = (inner_w - 3) // 2
         # label(5) + bar + value(11) must fit the cell
@@ -297,7 +309,7 @@ class TyresBlock(Static):
                 return [Text(f"{key}  no data", style="dim")] + [Text("")] * (rows - 1)
             slip = w.slip_ratio
             delta = w.speed_kph - frame.speed_kph
-            susp_mm = (w.suspension - 0.25) * 1000.0
+            susp_mm = (w.suspension - self._susp_base.get(key, w.suspension)) * 1000.0
             head = Text()
             head.append(f"{key} ", style="bold white")
             head.append(f"{roles.get(key, ''):<7}", style="grey70")
@@ -315,14 +327,14 @@ class TyresBlock(Static):
             elif w.temp_c >= hot:
                 head.append_text(_lamp("HOT", True, "red"))
             temp_line = _bar_line(
-                "temp ", _hbar(w.temp_c, 0, 140, bar_w, zones=_temp_zones(cfg)),
+                "temp ", _hbar(w.temp_c, 0, 200, bar_w, zones=_temp_zones(cfg)),
                 f" {w.temp_c:4.0f}°C", value_style=f"bold {_temp_style(w.temp_c, cfg)}")
             if slip is None:
                 slip_line = _bar_line("slip ", _center_bar(0, 0.3, bar_w, "grey50"),
                                       "  --  ", value_style="grey50")
             else:
                 slip_line = _bar_line(
-                    "slip ", _center_bar(slip - 1.0, 0.2, bar_w,
+                    "slip ", _center_bar(slip - 1.0, 0.35, bar_w,
                                          _slip_style(slip, cfg), warn_at=0.10),
                     f" {slip:4.2f}", value_style=_slip_style(slip, cfg))
                 slip_line.append(f" {delta:+5.1f}", style=_slip_style(slip, cfg))
@@ -551,7 +563,7 @@ class DriveBlock(Static):
                                        "  --", value_style="grey50"))
             else:
                 right.append(_bar_line(
-                    label, _center_bar(slip - 1.0, 0.2, bar_w,
+                    label, _center_bar(slip - 1.0, 0.35, bar_w,
                                        _slip_style(slip, cfg), warn_at=0.10),
                     f" {slip:.3f}", value_style=_slip_style(slip, cfg)))
         if front_s is not None and rear_s is not None:
@@ -742,7 +754,7 @@ class DynamicsBlock(Static):
             "Roll   ", _center_bar(av.z, 2.0, bar_w, "magenta", warn_at=1.0),
             f" {av.z:+5.2f}rad/s", value_style="magenta"))
         right.append(Text(
-            f"RideH {frame.ride_height_mm:5.0f}mm  road dist {frame.road_plane_distance:+.2f}m",
+            f"RideH {frame.ride_height_mm:5.0f}mm",
             style="grey70"))
         if inner_h >= 13 and inner_w >= 78:
             vel = frame.velocity_xyz
@@ -817,18 +829,12 @@ class PowertrainBlock(Static):
                   zones=[(60, "cyan"), (120, "green"), (140, "yellow"),
                          (1e9, "red")]),
             f" {frame.oil_temp_c:4.0f}°C", value_style="yellow3"))
-        if frame.oil_temp_c >= 140 and inner_w >= 72:
-            lines[-1].append(" ")
-            lines[-1].append_text(_lamp("HOT", True, "red"))
         lines.append(_bar_line(
             "Water  ",
             _hbar(frame.water_temp_c, 0, 140, bar_w,
                   zones=[(60, "cyan"), (105, "green"), (120, "yellow"),
                          (1e9, "red")]),
             f" {frame.water_temp_c:4.0f}°C", value_style="yellow3"))
-        if frame.water_temp_c >= 120 and inner_w >= 72:
-            lines[-1].append(" ")
-            lines[-1].append_text(_lamp("HOT", True, "red"))
         if frame.is_ev:
             cur = snap.ev_last_charge if frame.fuel_or_charge <= 0 and snap.ev_last_charge > 0 else frame.fuel_or_charge
             peak = snap.ev_peak_charge if snap.ev_peak_charge > 0 else cur
