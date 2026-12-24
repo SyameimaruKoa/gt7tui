@@ -153,6 +153,15 @@ def _center_bar(value: float, limit: float, width: int = 21,
     return Text.assemble(*parts)
 
 
+def _soft(value: float, knee: float = 40.0) -> float:
+    """Soft-compress a raw value for bar display: near-linear below the
+    knee, asymptotic above it. Sway/surge raw values reach +-177 on the
+    Tomahawk X VGT while ordinary cars stay under +-35, so a fixed
+    linear scale either saturates or barely moves."""
+    import math
+    return knee * math.tanh(value / knee)
+
+
 def _lamp(label: str, on: bool, color: str = "yellow") -> Text:
     """Fixed-width warning lamp: lit with a coloured background, dim when
     off, so the row never changes shape (stream/always-on friendly)."""
@@ -699,10 +708,10 @@ class DynamicsBlock(Static):
         if map_rows % 2 == 0:
             map_rows -= 1
         map_cols = map_rows * 2 - 1
-        lat = _clamp(snap.g_lateral, -2.0, 2.0)
-        lon = _clamp(snap.g_longitudinal, -2.0, 2.0)
-        dot_x = round((lat / 2.0 * 0.5 + 0.5) * (map_cols - 1))
-        dot_y = round((0.5 - lon / 2.0 * 0.5) * (map_rows - 1))
+        lat = _clamp(snap.g_lateral, -3.0, 3.0)
+        lon = _clamp(snap.g_longitudinal, -3.0, 3.0)
+        dot_x = round((lat / 3.0 * 0.5 + 0.5) * (map_cols - 1))
+        dot_y = round((0.5 - lon / 3.0 * 0.5) * (map_rows - 1))
         left: list[Text] = []
         for y in range(map_rows):
             parts: list[tuple[str, str]] = []
@@ -759,8 +768,9 @@ class DynamicsBlock(Static):
                     ("Long   ", snap.g_longitudinal, 2.0, "bright_green", "g"),
                     ("Vert   ", snap.g_vertical, 2.0, "bright_cyan", "g"))
         for label, value, limit, color, unit in rows:
+            shown = _soft(value, limit) if unit == "raw" else value
             right.append(_bar_line(
-                label, _center_bar(value, limit, bar_w, color,
+                label, _center_bar(shown, limit, bar_w, color,
                                    warn_at=limit * 0.75),
                 f" {value:+6.2f}{unit}", value_style=color))
         av = frame.angular_velocity_xyz
@@ -773,7 +783,7 @@ class DynamicsBlock(Static):
                     ("G long ", snap.g_longitudinal, "bright_green"),
                     ("G vert ", snap.g_vertical, "bright_cyan")):
                 right.append(_bar_line(
-                    label, _center_bar(value, 2.0, bar_w, color, warn_at=1.5),
+                    label, _center_bar(value, 3.0, bar_w, color, warn_at=2.0),
                     f" {value:+6.2f}g", value_style=color))
         right.append(_bar_line(
             "Pitch  ", _center_bar(av.x, 2.0, bar_w, "magenta", warn_at=1.0),

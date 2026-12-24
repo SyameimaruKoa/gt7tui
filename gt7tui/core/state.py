@@ -124,7 +124,7 @@ class StateStore:
                         raw = max(-3.0, min(3.0, raw))
                         val = prev * 0.35 + raw * 0.65
                         delta = max(-2.0, min(2.0, val - prev))
-                        return max(-3.0, min(3.0, prev + delta))
+                        return max(-5.0, min(5.0, prev + delta))
                     st.g_longitudinal = smooth_g(st.g_longitudinal, long_acc / 9.81)
                     st.g_lateral = smooth_g(st.g_lateral, lat_acc / 9.81)
                     st.g_vertical = smooth_g(st.g_vertical, vert_acc / 9.81)
