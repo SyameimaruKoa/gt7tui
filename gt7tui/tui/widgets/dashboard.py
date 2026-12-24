@@ -638,6 +638,14 @@ class DriveBlock(Static):
                 lamps.append_text(_lamp(label, on, color))
                 lamps.append(" ")
             right.append(lamps)
+        if snap.racing_time_s > 1.0:
+            right.append(Text(
+                f"Interv TCS {snap.tcs_time_s / snap.racing_time_s * 100:.0f}%"
+                f" x{snap.tcs_count}  ASM {snap.asm_time_s / snap.racing_time_s * 100:.0f}%"
+                f" x{snap.asm_count}",
+                style="grey70"))
+        else:
+            right.append(Text(""))
         right.append(Text(""))
         if frame.car_id and frame.car_id != self._latch_car_id:
             self._latch_car_id = frame.car_id
@@ -742,7 +750,8 @@ class DynamicsBlock(Static):
             if run_len:
                 parts.append((run_char * run_len, run_style))
             left.append(Text.assemble(*parts))
-        left.append(Text(f"G lat {-snap.g_lateral:+.2f}  long {-snap.g_longitudinal:+.2f}",
+        left.append(Text(f"G lat {-snap.g_lateral:+.2f}  long {-snap.g_longitudinal:+.2f}"
+            f"  pk {snap.peak_g_lat:.1f}/{snap.peak_g_long:.1f}",
                          style="bright_yellow"))
 
         right_w = max(24, inner_w - map_cols - 2)

@@ -47,6 +47,15 @@ class RuntimeState:
     _prev_velocity: tuple[float, float, float] | None = None
     _last_mono: float = 0.0
     _prev_vel_time: float = 0.0
+    # Intervention totals and peak G for the current car/session.
+    racing_time_s: float = 0.0
+    tcs_time_s: float = 0.0
+    asm_time_s: float = 0.0
+    tcs_count: int = 0
+    asm_count: int = 0
+    peak_g_lat: float = 0.0
+    peak_g_long: float = 0.0
+    _prev_flags_8f: int = 0
 
 
 class StateStore:
@@ -84,6 +93,14 @@ class StateStore:
                 st.g_lateral = 0.0
                 st.g_longitudinal = 0.0
                 st.g_vertical = 0.0
+                st.racing_time_s = 0.0
+                st.tcs_time_s = 0.0
+                st.asm_time_s = 0.0
+                st.tcs_count = 0
+                st.asm_count = 0
+                st.peak_g_lat = 0.0
+                st.peak_g_long = 0.0
+                st._prev_flags_8f = 0
             # EV charge jumps at session boundaries (0->80->192 in real
             # captures); a jump means a new session, so reset the peak
             # instead of carrying a stale denominator across sessions.
@@ -156,6 +173,23 @@ class StateStore:
                     st.g_longitudinal = smooth_g(st.g_longitudinal, long_acc / 9.81)
                     st.g_lateral = smooth_g(st.g_lateral, lat_acc / 9.81)
                     st.g_vertical = smooth_g(st.g_vertical, vert_acc / 9.81)
+            # Intervention totals: only while racing (lap>0, not paused,
+            # not menu). dt from packet timestamps when replaying.
+            if frame.current_lap > 0 and not frame.flags_8e & 0x02:
+                dt_stat = vel_time - st._prev_vel_time if st._prev_velocity else 0.0
+                if 0.0 < dt_stat < 0.5:
+                    st.racing_time_s += dt_stat
+                    if frame.flags_8f & 0x08:
+                        st.tcs_time_s += dt_stat
+                    if frame.flags_8f & 0x04:
+                        st.asm_time_s += dt_stat
+                if frame.flags_8f & 0x08 and not st._prev_flags_8f & 0x08:
+                    st.tcs_count += 1
+                if frame.flags_8f & 0x04 and not st._prev_flags_8f & 0x04:
+                    st.asm_count += 1
+                st.peak_g_lat = max(st.peak_g_lat, abs(st.g_lateral))
+                st.peak_g_long = max(st.peak_g_long, abs(st.g_longitudinal))
+            st._prev_flags_8f = frame.flags_8f
             st._prev_velocity = v
             st._prev_vel_time = vel_time
             # lap timing. While the Paused flag is set the game repeats a
@@ -230,6 +264,13 @@ class StateStore:
                 g_lateral=st.g_lateral,
                 g_longitudinal=st.g_longitudinal,
                 g_vertical=st.g_vertical,
+                racing_time_s=st.racing_time_s,
+                tcs_time_s=st.tcs_time_s,
+                asm_time_s=st.asm_time_s,
+                tcs_count=st.tcs_count,
+                asm_count=st.asm_count,
+                peak_g_lat=st.peak_g_lat,
+                peak_g_long=st.peak_g_long,
                 layout_counts=dict(st.layout_counts),
                 layout_throttle=dict(st.layout_throttle),
                 layout_speed=dict(st.layout_speed),
