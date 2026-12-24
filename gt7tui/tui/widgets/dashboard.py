@@ -894,7 +894,10 @@ class PowertrainBlock(Static):
                 "Fuel   ",
                 _hbar(pct, 0, 100, bar_w,
                       zones=[(low, "red"), (30, "yellow"), (1e9, "green")]),
-                f" {frame.fuel_or_charge:5.1f}/{cap:5.1f}L  {pct:.0f}%",
+                f" {frame.fuel_or_charge:5.1f}/{cap:5.1f}L  {pct:.0f}%"
+                + (f"  {snap.fuel_per_lap:.1f}L/lap"
+                   f"  ~{frame.fuel_or_charge / snap.fuel_per_lap:.1f} laps"
+                   if snap.fuel_per_lap > 0 else ""),
                 value_style="bold red" if pct <= low else "green"))
             if pct <= low and inner_w >= 72:
                 lines[-1].append(" ")

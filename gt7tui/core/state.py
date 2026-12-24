@@ -30,6 +30,9 @@ class RuntimeState:
     current_car_id: int = -1
     ev_peak_charge: float = 0.0
     ev_last_charge: float = 0.0
+    fuel_lap_start: float = -1.0
+    fuel_per_lap: float = 0.0
+    fuel_lap_history: list[float] = field(default_factory=list)
 
     # G sensor (derived from velocity delta): lateral, longitudinal, vertical in G
     g_lateral: float = 0.0
@@ -69,6 +72,9 @@ class StateStore:
                 st.current_car_id = frame.car_id
                 st.ev_peak_charge = 0.0
                 st.ev_last_charge = 0.0
+                st.fuel_lap_start = -1.0
+                st.fuel_per_lap = 0.0
+                st.fuel_lap_history = []
                 st.layout_counts = {}
                 st.layout_throttle = {}
                 st.layout_speed = {}
@@ -90,6 +96,22 @@ class StateStore:
                     st.ev_peak_charge = frame.fuel_or_charge
                 if frame.fuel_or_charge > 0:
                     st.ev_last_charge = frame.fuel_or_charge
+            # Fuel use per lap (real captures: 3.6-21.9 L/lap when
+            # consumption is on, exactly 0 when off). Only a completed
+            # lap with a real drop counts.
+            if not frame.is_ev and frame.current_lap > 0:
+                if st.fuel_lap_start < 0 or frame.current_lap != st.current_lap_seen:
+                    if st.fuel_lap_start > 0:
+                        used = st.fuel_lap_start - frame.fuel_or_charge
+                        if used > 0.5:
+                            # Median over completed laps: partial laps
+                            # (pit, session edges) would skew a single
+                            # reading (seen 1.1-21.9 in one capture).
+                            st.fuel_lap_history = (
+                                st.fuel_lap_history + [used])[-5:]
+                            hist = sorted(st.fuel_lap_history)
+                            st.fuel_per_lap = hist[len(hist) // 2]
+                    st.fuel_lap_start = frame.fuel_or_charge
             # Drivetrain layout statistics (on-demand AWD detection)
             lay = drivetrain_layout(frame)
             st.layout_counts[lay] = st.layout_counts.get(lay, 0) + 1
@@ -202,6 +224,9 @@ class StateStore:
                 current_car_id=st.current_car_id,
                 ev_peak_charge=st.ev_peak_charge,
                 ev_last_charge=st.ev_last_charge,
+                fuel_lap_start=st.fuel_lap_start,
+                fuel_per_lap=st.fuel_per_lap,
+                fuel_lap_history=list(st.fuel_lap_history),
                 g_lateral=st.g_lateral,
                 g_longitudinal=st.g_longitudinal,
                 g_vertical=st.g_vertical,
