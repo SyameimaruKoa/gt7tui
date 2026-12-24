@@ -106,7 +106,7 @@ def _hbar(value: float, lo: float, hi: float, width: int,
             char = _PARTIAL[min(7, int(frac * 8))]
             # Background fills the rest of the cell; without it the
             # fractional edge shows a black gap before the track.
-            cell_style = f"{cell_style} on grey19"
+            cell_style = f"{cell_style} on grey7"
         else:
             char, cell_style = "░", "grey30 on grey7"
         if char == run_char and cell_style == run_style:
@@ -142,7 +142,7 @@ def _center_bar(value: float, limit: float, width: int = 21,
         elif (0 < offset <= span) or (span <= offset < 0):
             char, cell_style = "█", style
         elif abs(offset - span) < 0.5 and abs(span) > 0.5:
-            char, cell_style = ("▌" if span > 0 else "▐"), f"{style} on grey19"
+            char, cell_style = ("▌" if span > 0 else "▐"), f"{style} on grey7"
         else:
             char, cell_style = "░", "grey30 on grey7"
         if char == run_char and cell_style == run_style:
@@ -520,20 +520,25 @@ class DriveBlock(Static):
                     line.append("┄" * col_w, style="grey30")
                     continue
                 gap = gaps[idx // 2]
+                # Gap segment = rows between the in and out levels only.
+                # (Previously every filled row counted, painting the whole
+                # out column yellow whenever in != out.)
                 in_gap = (
                     gap is not None and idx % 2 == 1
-                    and min(gap) < hi and max(gap) > lo
+                    and hi > min(gap) and lo < max(gap)
                     and abs(gap[0] - gap[1]) > 2.0
                 )
                 if value >= hi:
-                    line.append("█" * col_w, style="bold yellow" if in_gap else color)
+                    line.append("█" * col_w, style=color)
                 elif value > lo:
                     frac = (value - lo) / (hi - lo)
                     block = "▁▂▃▄▅▆▇█"[min(7, int(frac * 8))]
-                    line.append(block * col_w,
-                                style=("bold yellow" if in_gap else color) + " on grey19")
+                    # Partial row inside the gap: out colour in front,
+                    # yellow behind, so both levels read in one cell.
+                    bg = "yellow" if in_gap else "grey7"
+                    line.append(block * col_w, style=f"{color} on {bg}")
                 elif in_gap:
-                    line.append("▒" * col_w, style="yellow on grey19")
+                    line.append("▒" * col_w, style="yellow on grey7")
                 else:
                     line.append("░" * col_w, style="grey30 on grey7")
             left.append(line)
