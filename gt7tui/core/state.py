@@ -121,7 +121,7 @@ class StateStore:
                     # Light smoothing only - favour live responsiveness over jitter
                     # suppression; clamp implausible spikes.
                     def smooth_g(prev: float, raw: float) -> float:
-                        raw = max(-3.0, min(3.0, raw))
+                        raw = max(-5.0, min(5.0, raw))
                         val = prev * 0.35 + raw * 0.65
                         delta = max(-2.0, min(2.0, val - prev))
                         return max(-5.0, min(5.0, prev + delta))
