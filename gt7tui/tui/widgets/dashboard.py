@@ -708,8 +708,11 @@ class DynamicsBlock(Static):
         if map_rows % 2 == 0:
             map_rows -= 1
         map_cols = map_rows * 2 - 1
-        lat = _clamp(snap.g_lateral, -3.0, 3.0)
-        lon = _clamp(snap.g_longitudinal, -3.0, 3.0)
+        # Felt-G convention (user-verified): in a left curve the dot
+        # goes right, under braking it goes up -- the direction the
+        # driver is thrown, opposite the acceleration vector.
+        lat = _clamp(-snap.g_lateral, -3.0, 3.0)
+        lon = _clamp(-snap.g_longitudinal, -3.0, 3.0)
         dot_x = round((lat / 3.0 * 0.5 + 0.5) * (map_cols - 1))
         dot_y = round((0.5 - lon / 3.0 * 0.5) * (map_rows - 1))
         left: list[Text] = []
@@ -739,7 +742,7 @@ class DynamicsBlock(Static):
             if run_len:
                 parts.append((run_char * run_len, run_style))
             left.append(Text.assemble(*parts))
-        left.append(Text(f"G lat {snap.g_lateral:+.2f}  long {snap.g_longitudinal:+.2f}",
+        left.append(Text(f"G lat {-snap.g_lateral:+.2f}  long {-snap.g_longitudinal:+.2f}",
                          style="bright_yellow"))
 
         right_w = max(24, inner_w - map_cols - 2)
@@ -760,12 +763,12 @@ class DynamicsBlock(Static):
             right.append(Text("Steer -- (no extended data)", style="grey50"))
             right.append(Text(""))
         if frame.sway is not None:
-            rows = (("Sway   ", frame.sway or 0.0, 40.0, "bright_yellow", "raw"),
-                    ("Surge  ", frame.surge or 0.0, 40.0, "bright_green", "raw"),
+            rows = (("Sway   ", -(frame.sway or 0.0), 40.0, "bright_yellow", "raw"),
+                    ("Surge  ", -(frame.surge or 0.0), 40.0, "bright_green", "raw"),
                     ("Heave  ", frame.heave or 0.0, 40.0, "bright_cyan", "raw"))
         else:
-            rows = (("Lat    ", snap.g_lateral, 2.0, "bright_yellow", "g"),
-                    ("Long   ", snap.g_longitudinal, 2.0, "bright_green", "g"),
+            rows = (("Lat    ", -snap.g_lateral, 3.0, "bright_yellow", "g"),
+                    ("Long   ", -snap.g_longitudinal, 3.0, "bright_green", "g"),
                     ("Vert   ", snap.g_vertical, 2.0, "bright_cyan", "g"))
         for label, value, limit, color, unit in rows:
             shown = _soft(value, limit) if unit == "raw" else value
@@ -779,8 +782,8 @@ class DynamicsBlock(Static):
             f" {-av.y:+5.2f}rad/s", value_style="magenta"))
         if frame.sway is not None:
             for label, value, color in (
-                    ("G lat  ", snap.g_lateral, "bright_yellow"),
-                    ("G long ", snap.g_longitudinal, "bright_green"),
+                    ("G lat  ", -snap.g_lateral, "bright_yellow"),
+                    ("G long ", -snap.g_longitudinal, "bright_green"),
                     ("G vert ", snap.g_vertical, "bright_cyan")):
                 right.append(_bar_line(
                     label, _center_bar(value, 3.0, bar_w, color, warn_at=2.0),
