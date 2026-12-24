@@ -794,8 +794,22 @@ class DynamicsBlock(Static):
         right.append(_bar_line(
             "Roll   ", _center_bar(_soft(av.z, 1.0), 2.0, bar_w, "magenta", warn_at=1.0),
             f" {av.z:+5.2f}rad/s", value_style="magenta"))
+        # Road bank/grade from the road-plane normal rotated into the
+        # car frame (real captures: bank -17.6..18.8 deg, grade
+        # -9.7..8.5 deg). Bank + = road tilts down to the right.
+        vel = frame.velocity_xyz
+        bank = grade = 0.0
+        if abs(frame.road_plane_y) > 0.5 and math.hypot(vel.x, vel.z) > 5:
+            heading = math.atan2(vel.x, vel.z)
+            lat_n = (frame.road_plane_x * math.cos(heading)
+                     - frame.road_plane_z * math.sin(heading))
+            lon_n = (frame.road_plane_x * math.sin(heading)
+                     + frame.road_plane_z * math.cos(heading))
+            bank = math.degrees(math.atan2(lat_n, frame.road_plane_y))
+            grade = math.degrees(math.atan2(lon_n, frame.road_plane_y))
         right.append(Text(
-            f"RideH {frame.ride_height_mm:5.0f}mm",
+            f"RideH {frame.ride_height_mm:5.0f}mm"
+            f"  Bank {bank:+5.1f}°  Grade {grade:+5.1f}°",
             style="grey70"))
         if inner_h >= 13 and inner_w >= 78:
             vel = frame.velocity_xyz
@@ -929,7 +943,7 @@ class PowertrainBlock(Static):
         )
         lines.append(Text(
             f"Shift {frame.rev_warning or '--'}rpm  Limit {frame.rev_limiter or '--'}rpm  "
-            f"ratio {ratio}  final {frame.gear_ratio_unknown:.3f}",
+            f"ratio {ratio}  unk {frame.gear_ratio_unknown:.3f}",
             style="grey70"))
         if inner_h >= 12:
             ratios = " ".join(f"{r:.2f}" if r > 0 else "--" for r in frame.gear_ratios)

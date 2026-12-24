@@ -145,7 +145,7 @@ class DetailPane(Container):
                 mark = " ◀" if active else ""
                 style = "bold bright_yellow" if active else "grey50"
                 gt.add_row(Text(f"{g}: N/A (not broadcast){mark}", style=style))
-            gt.add_row(Text(f"final: {f.gear_ratio_unknown:7.3f}", style="grey50"))
+            gt.add_row(Text(f"unk:   {f.gear_ratio_unknown:7.3f}", style="grey50"))
         else:
             gt.add_row(Text("No data", style="dim"))
         self.gearing.update(_panel(gt, title="Gearing", border_style="magenta"))
