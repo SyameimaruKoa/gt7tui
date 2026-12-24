@@ -79,13 +79,17 @@ def _hbar(value: float, lo: float, hi: float, width: int,
           zones: list[tuple[float, str]] | None = None) -> Text:
     """Thick horizontal bar. zones: [(upper_value, style), ...] colour the
     filled part by the value range each cell falls in (temperature bands,
-    danger ranges), so the band is visible before the value reaches it."""
+    danger ranges), so the band is visible before the value reaches it.
+    Cells are coalesced into same-style runs: per-cell Text.append was
+    the dominant CPU cost at 20 Hz on the streaming machine."""
     width = max(4, width)
     ratio = _clamp((value - lo) / max(1e-9, hi - lo), 0.0, 1.0)
     filled = ratio * width
     full = int(filled)
     frac = filled - full
-    t = Text()
+    parts: list[tuple[str, str]] = []
+    run_char = run_style = None
+    run_len = 0
     for i in range(width):
         cell_value = lo + (i + 0.5) / width * (hi - lo)
         cell_style = style
@@ -97,12 +101,20 @@ def _hbar(value: float, lo: float, hi: float, width: int,
             else:
                 cell_style = zones[-1][1]
         if i < full:
-            t.append("█", style=cell_style)
+            char = "█"
         elif i == full and frac > 0.06:
-            t.append(_PARTIAL[min(7, int(frac * 8))], style=cell_style)
+            char = _PARTIAL[min(7, int(frac * 8))]
         else:
-            t.append("░", style="grey30")
-    return t
+            char, cell_style = "░", "grey30"
+        if char == run_char and cell_style == run_style:
+            run_len += 1
+        else:
+            if run_len:
+                parts.append((run_char * run_len, run_style))
+            run_char, run_style, run_len = char, cell_style, 1
+    if run_len:
+        parts.append((run_char * run_len, run_style))
+    return Text.assemble(*parts)
 
 
 def _center_bar(value: float, limit: float, width: int = 21,
@@ -117,18 +129,28 @@ def _center_bar(value: float, limit: float, width: int = 21,
     style = color
     if warn_at is not None and abs(value) >= warn_at:
         style = "bold red"
-    t = Text()
+    parts: list[tuple[str, str]] = []
+    run_char = run_style = None
+    run_len = 0
     for i in range(width):
         offset = i - mid
         if i == mid:
-            t.append("┼", style="white")
+            char, cell_style = "┼", "white"
         elif (0 < offset <= span) or (span <= offset < 0):
-            t.append("█", style=style)
+            char, cell_style = "█", style
         elif abs(offset - span) < 0.5 and abs(span) > 0.5:
-            t.append("▌" if span > 0 else "▐", style=style)
+            char, cell_style = ("▌" if span > 0 else "▐"), style
         else:
-            t.append("░", style="grey30")
-    return t
+            char, cell_style = "░", "grey30"
+        if char == run_char and cell_style == run_style:
+            run_len += 1
+        else:
+            if run_len:
+                parts.append((run_char * run_len, run_style))
+            run_char, run_style, run_len = char, cell_style, 1
+    if run_len:
+        parts.append((run_char * run_len, run_style))
+    return Text.assemble(*parts)
 
 
 def _lamp(label: str, on: bool, color: str = "yellow") -> Text:
@@ -145,11 +167,7 @@ def _flag(frame: TelemetryFrame, which: str, mask: int) -> bool:
 
 def _bar_line(label: str, bar: Text, value_text: str,
               label_style: str = "grey70", value_style: str = "white") -> Text:
-    t = Text()
-    t.append(label, style=label_style)
-    t.append_text(bar)
-    t.append(value_text, style=value_style)
-    return t
+    return Text.assemble((label, label_style), bar, (value_text, value_style))
 
 
 def _pad_lines(lines: list[Text], target: int,
@@ -687,21 +705,31 @@ class DynamicsBlock(Static):
         dot_y = round((0.5 - lon / 2.0 * 0.5) * (map_rows - 1))
         left: list[Text] = []
         for y in range(map_rows):
-            line = Text()
+            parts: list[tuple[str, str]] = []
+            run_char = run_style = None
+            run_len = 0
             for x in range(map_cols):
                 if x == dot_x and y == dot_y:
-                    line.append("●", style="bold bright_yellow")
+                    char, cell_style = "●", "bold bright_yellow"
                 elif x == map_cols // 2 and y == map_rows // 2:
-                    line.append("┼", style="white")
+                    char, cell_style = "┼", "white"
                 elif x == map_cols // 2:
-                    line.append("│", style="grey30")
+                    char, cell_style = "│", "grey30"
                 elif y == map_rows // 2:
-                    line.append("─", style="grey30")
+                    char, cell_style = "─", "grey30"
                 elif (x - map_cols // 2) ** 2 + ((y - map_rows // 2) * 2) ** 2 <= (map_cols // 2) ** 2:
-                    line.append("·", style="grey30")
+                    char, cell_style = "·", "grey30"
                 else:
-                    line.append(" ")
-            left.append(line)
+                    char, cell_style = " ", ""
+                if char == run_char and cell_style == run_style:
+                    run_len += 1
+                else:
+                    if run_len:
+                        parts.append((run_char * run_len, run_style))
+                    run_char, run_style, run_len = char, cell_style, 1
+            if run_len:
+                parts.append((run_char * run_len, run_style))
+            left.append(Text.assemble(*parts))
         left.append(Text(f"G lat {snap.g_lateral:+.2f}  long {snap.g_longitudinal:+.2f}",
                          style="bright_yellow"))
 

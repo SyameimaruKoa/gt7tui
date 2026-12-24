@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.widgets import Footer, Static, TabbedContent, TabPane
@@ -166,6 +168,8 @@ class GT7App(App):
         self._help_visible = False
         self._help_widget: Static | None = None
         self._layout = ""
+        self._last_rendered_packet = -2
+        self._last_render_mono = 0.0
 
     def compose(self) -> ComposeResult:
         self.status_bar = StatusBar(id="status")
@@ -278,6 +282,12 @@ class GT7App(App):
     def _tick(self) -> None:
         layout = self._apply_layout_mode()
         snap = self.store.snapshot()
+        now = time.monotonic()
+        if (snap.last_packet_id == self._last_rendered_packet
+                and now - self._last_render_mono < 1.0):
+            return
+        self._last_rendered_packet = snap.last_packet_id
+        self._last_render_mono = now
         if self.status_bar:
             self.status_bar.update_view(snap, self.config)
         # Only the visible pane is rebuilt; hidden panes catch up on switch.
