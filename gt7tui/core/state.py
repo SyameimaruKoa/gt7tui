@@ -42,6 +42,7 @@ class RuntimeState:
     layout_speed: dict[str, float] = field(default_factory=dict)
     layout_total: int = 0
     _prev_velocity: tuple[float, float, float] | None = None
+    _last_mono: float = 0.0
     _prev_vel_time: float = 0.0
 
 
@@ -129,7 +130,13 @@ class StateStore:
                     st.g_vertical = smooth_g(st.g_vertical, vert_acc / 9.81)
             st._prev_velocity = v
             st._prev_vel_time = vel_time
-            # lap timing
+            # lap timing. While the Paused flag is set the game repeats a
+            # frozen frame (verified on real captures: position/speed
+            # identical for 71 s), so shift the lap start forward instead
+            # of letting the current-lap clock run through the pause.
+            if frame.flags_8e & 0x02 and st.current_lap_start_mono:
+                st.current_lap_start_mono += mono - st._last_mono
+            st._last_mono = mono
             if frame.current_lap > 0:
                 if frame.current_lap != st.current_lap_seen:
                     st.current_lap_seen = frame.current_lap
