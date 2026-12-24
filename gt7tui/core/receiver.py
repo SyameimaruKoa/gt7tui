@@ -99,11 +99,6 @@ class LiveReceiver:
                         except OSError:
                             break
                         self.store.mark_packet()
-                        if self._recorder:
-                            try:
-                                self._recorder.write(data, direction=DIR_RECV, port=self.recv_port)
-                            except Exception:
-                                pass
                         pkt_count += 1
                         if pkt_count >= self.heartbeat_interval_packets:
                             self._send_heartbeat(sock)
@@ -128,6 +123,16 @@ class LiveReceiver:
                                     self.store.mark_dropped()
                                     continue
                         last_pkt_id = frame.packet_id
+                        # Recording: menu/paused packets are frozen repeats
+                        # (verified on real captures) and only waste space.
+                        # Timestamps of the surrounding racing packets keep
+                        # the gap visible on replay.
+                        menu = frame.flags_8e == 0 and frame.current_lap < 0
+                        if self._recorder and not menu and not frame.flags_8e & 0x02:
+                            try:
+                                self._recorder.write(data, direction=DIR_RECV, port=self.recv_port)
+                            except Exception:
+                                pass
                         self.store.update_frame(frame)
                 except Exception as e:
                     self.store.mark_waiting(str(e))
