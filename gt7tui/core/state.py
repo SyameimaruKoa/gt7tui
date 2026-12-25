@@ -67,6 +67,16 @@ class RuntimeState:
     shift_rpm_delta_sum: float = 0.0
     _prev_gear: int = 0
     _prev_rpm: float = 0.0
+    # Live delta vs best lap by arc length, and fuel burn rate.
+    lap_arc_m: float = 0.0
+    lap_delta_s: float | None = None
+    fuel_rate_l_min: float = 0.0
+    _lap_samples: list = field(default_factory=list)
+    _best_samples: list = field(default_factory=list)
+    _best_lap_time_s: float = 0.0
+    _prev_pos: tuple | None = None
+    _prev_fuel: float = -1.0
+    _lap_start_vel_time: float = 0.0
 
 
 class StateStore:
@@ -122,6 +132,14 @@ class StateStore:
                 st.shift_rpm_delta_sum = 0.0
                 st._prev_gear = 0
                 st._prev_rpm = 0.0
+                st.lap_arc_m = 0.0
+                st.lap_delta_s = None
+                st.fuel_rate_l_min = 0.0
+                st._lap_samples = []
+                st._best_samples = []
+                st._best_lap_time_s = 0.0
+                st._prev_pos = None
+                st._prev_fuel = -1.0
             # EV charge jumps at session boundaries (0->80->192 in real
             # captures); a jump means a new session, so reset the peak
             # instead of carrying a stale denominator across sessions.
@@ -235,6 +253,45 @@ class StateStore:
                     st.shift_rpm_delta_sum += st._prev_rpm - frame.rev_warning
                 st._prev_gear = frame.gear
                 st._prev_rpm = frame.rpm
+            # Arc-length delta vs the best completed lap. Samples are
+            # (arc_m, lap_time_s) at ~10 m spacing; lap time comes
+            # from the packet clock so replay works too.
+            pos = (frame.position_xyz.x, frame.position_xyz.z)
+            if frame.current_lap > 0 and not frame.flags_8e & 0x02:
+                if st._prev_pos is not None:
+                    step = math.hypot(pos[0] - st._prev_pos[0],
+                                      pos[1] - st._prev_pos[1])
+                    if step < 5.0:
+                        st.lap_arc_m += step
+                lap_t = vel_time - st._lap_start_vel_time
+                if not st._lap_samples or st.lap_arc_m - st._lap_samples[-1][0] >= 10.0:
+                    st._lap_samples.append((st.lap_arc_m, lap_t))
+                st.lap_delta_s = None
+                if st._best_samples and st.lap_arc_m > 50.0:
+                    bs = st._best_samples
+                    if st.lap_arc_m <= bs[-1][0]:
+                        lo, hi = 0, len(bs) - 1
+                        while lo < hi:
+                            mid = (lo + hi) // 2
+                            if bs[mid][0] < st.lap_arc_m:
+                                lo = mid + 1
+                            else:
+                                hi = mid
+                        if lo > 0:
+                            a0, t0s = bs[lo - 1]
+                            a1, t1s = bs[lo]
+                            frac = (st.lap_arc_m - a0) / max(a1 - a0, 1e-9)
+                            st.lap_delta_s = lap_t - (t0s + frac * (t1s - t0s))
+                # Fuel burn rate, smoothed; only meaningful with
+                # consumption on (exactly 0 otherwise).
+                dt_fuel = vel_time - st._prev_vel_time if st._prev_velocity else 0.0
+                if st._prev_fuel >= 0 and 0.0 < dt_fuel < 0.5:
+                    rate = (st._prev_fuel - frame.fuel_or_charge) / dt_fuel * 60.0
+                    if -1.0 < rate < 100.0:
+                        st.fuel_rate_l_min = (
+                            st.fuel_rate_l_min * 0.98 + rate * 0.02)
+                st._prev_fuel = frame.fuel_or_charge
+            st._prev_pos = pos
             st._prev_flags_8f = frame.flags_8f
             st._prev_velocity = v
             st._prev_vel_time = vel_time
@@ -247,6 +304,19 @@ class StateStore:
             st._last_mono = mono
             if frame.current_lap > 0:
                 if frame.current_lap != st.current_lap_seen:
+                    # Finalise the completed lap as delta reference if
+                    # it is the fastest seen (arc length is stable to
+                    # ~0.9% lap to lap on real captures).
+                    done_t = vel_time - st._lap_start_vel_time
+                    if (st._lap_samples and st.lap_arc_m > 500.0
+                            and (st._best_lap_time_s == 0.0
+                                 or done_t < st._best_lap_time_s)):
+                        st._best_samples = st._lap_samples
+                        st._best_lap_time_s = done_t
+                    st._lap_samples = []
+                    st.lap_arc_m = 0.0
+                    st.lap_delta_s = None
+                    st._lap_start_vel_time = vel_time
                     st.current_lap_seen = frame.current_lap
                     st.current_lap_start_mono = mono
                     st.current_lap_time_s = max(0.0, float(current_lap_time_s or 0.0))
@@ -311,6 +381,17 @@ class StateStore:
                 g_longitudinal=st.g_longitudinal,
                 g_vertical=st.g_vertical,
                 racing_time_s=st.racing_time_s,
+                full_throttle_time_s=st.full_throttle_time_s,
+                brake_time_s=st.brake_time_s,
+                coast_time_s=st.coast_time_s,
+                both_pedals_time_s=st.both_pedals_time_s,
+                distance_km=st.distance_km,
+                engine_on_time_s=st.engine_on_time_s,
+                shift_count=st.shift_count,
+                shift_rpm_delta_sum=st.shift_rpm_delta_sum,
+                lap_arc_m=st.lap_arc_m,
+                lap_delta_s=st.lap_delta_s,
+                fuel_rate_l_min=st.fuel_rate_l_min,
                 tcs_time_s=st.tcs_time_s,
                 asm_time_s=st.asm_time_s,
                 tcs_count=st.tcs_count,

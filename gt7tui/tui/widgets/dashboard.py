@@ -885,7 +885,9 @@ class DynamicsBlock(Static):
             vel = frame.velocity_xyz
             speed_ms = math.sqrt(vel.x ** 2 + vel.y ** 2 + vel.z ** 2)
             right.append(Text(
-                f"Angular P{av.x:+.2f} Y{av.y:+.2f} R{av.z:+.2f}rad/s  |V| {speed_ms:.1f}m/s",
+                (f"Delta {snap.lap_delta_s:+.2f}s vs best  arc {snap.lap_arc_m:.0f}m"
+                 if snap.lap_delta_s is not None else
+                 f"Angular P{av.x:+.2f} Y{av.y:+.2f} R{av.z:+.2f}rad/s  |V| {speed_ms:.1f}m/s"),
                 style="grey50"))
             right.append(Text(f"car {frame.car_id}  pkt {frame.packet_expansion}",
                               style="grey50"))
@@ -977,7 +979,9 @@ class PowertrainBlock(Static):
                 f" {frame.fuel_or_charge:5.1f}/{cap:5.1f}L  {pct:.0f}%"
                 + (f"  {snap.fuel_per_lap:.1f}L/lap"
                    f"  ~{frame.fuel_or_charge / snap.fuel_per_lap:.1f} laps"
-                   if snap.fuel_per_lap > 0 else ""),
+                   if snap.fuel_per_lap > 0 else "")
+                + (f"  {snap.fuel_rate_l_min:.1f}L/min"
+                   if snap.fuel_rate_l_min > 0.05 else ""),
                 value_style="bold red" if pct <= low else "green"))
             if pct <= low and inner_w >= 72:
                 lines[-1].append(" ")
