@@ -630,8 +630,16 @@ class DriveBlock(Static):
         else:
             right.append(Text("Hist   --", style="grey50"))
             right.append(Text(""))
+        # Engine running state, indirect: on series hybrids the rpm
+        # field is the motor side, while engine_output / oil pressure
+        # drop to exactly 0 when the engine stops (verified on
+        # Qashqai / e:HEV captures, fuel-burn correlation 0.96+).
+        eng_on = (not frame.is_ev and (
+            (frame.engine_output or 0.0) > 0.05
+            or frame.oil_pressure_bar > 2.0))
         lamp_rows = [
-            [("TCS", tcs_on, "yellow"),
+            [("ENG", eng_on, "orange3"),
+             ("TCS", tcs_on, "yellow"),
              ("ASM", asm_on, "yellow"),
              ("HB", self._latched("HB", _flag(frame, "8e", 0x40), now), "orange3"),
              ("REV", self._latched("REV", _flag(frame, "8e", 0x20), now), "red")],
