@@ -56,6 +56,17 @@ class RuntimeState:
     peak_g_lat: float = 0.0
     peak_g_long: float = 0.0
     _prev_flags_8f: int = 0
+    # Session statistics / shift quality / engine uptime.
+    full_throttle_time_s: float = 0.0
+    brake_time_s: float = 0.0
+    coast_time_s: float = 0.0
+    both_pedals_time_s: float = 0.0
+    distance_km: float = 0.0
+    engine_on_time_s: float = 0.0
+    shift_count: int = 0
+    shift_rpm_delta_sum: float = 0.0
+    _prev_gear: int = 0
+    _prev_rpm: float = 0.0
 
 
 class StateStore:
@@ -101,6 +112,16 @@ class StateStore:
                 st.peak_g_lat = 0.0
                 st.peak_g_long = 0.0
                 st._prev_flags_8f = 0
+                st.full_throttle_time_s = 0.0
+                st.brake_time_s = 0.0
+                st.coast_time_s = 0.0
+                st.both_pedals_time_s = 0.0
+                st.distance_km = 0.0
+                st.engine_on_time_s = 0.0
+                st.shift_count = 0
+                st.shift_rpm_delta_sum = 0.0
+                st._prev_gear = 0
+                st._prev_rpm = 0.0
             # EV charge jumps at session boundaries (0->80->192 in real
             # captures); a jump means a new session, so reset the peak
             # instead of carrying a stale denominator across sessions.
@@ -192,6 +213,28 @@ class StateStore:
                 # (p99 already 3.4-5.0), so its peak carries no signal.
                 st.peak_g_lat = max(st.peak_g_lat, abs(frame.sway or 0.0))
                 st.peak_g_long = max(st.peak_g_long, abs(frame.surge or 0.0))
+                if 0.0 < dt_stat < 0.5:
+                    if frame.throttle > 95:
+                        st.full_throttle_time_s += dt_stat
+                    if frame.brake > 5:
+                        st.brake_time_s += dt_stat
+                    if frame.throttle < 5 and frame.brake < 5:
+                        st.coast_time_s += dt_stat
+                    if frame.throttle > 5 and frame.brake > 5:
+                        st.both_pedals_time_s += dt_stat
+                    st.distance_km += frame.speed_kph / 3600.0 * dt_stat
+                    if (not frame.is_ev and (
+                            (frame.engine_output or 0.0) > 0.05
+                            or frame.oil_pressure_bar > 2.0)):
+                        st.engine_on_time_s += dt_stat
+                # Upshift quality: rpm at the shift vs the rev-warning
+                # point (real captures: median -64..-478 rpm).
+                if (st._prev_gear > 0 and frame.gear == st._prev_gear + 1
+                        and frame.rev_warning > 0):
+                    st.shift_count += 1
+                    st.shift_rpm_delta_sum += st._prev_rpm - frame.rev_warning
+                st._prev_gear = frame.gear
+                st._prev_rpm = frame.rpm
             st._prev_flags_8f = frame.flags_8f
             st._prev_velocity = v
             st._prev_vel_time = vel_time

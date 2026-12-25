@@ -361,9 +361,9 @@ class TyresBlock(Static):
             spin = slip is not None and slip >= 1.15 and frame.speed_kph > 20
             if self._latched(f"{key}LOCK", lock, now):
                 head.append_text(_lamp("LOCK", True, "red"))
-            elif self._latched(f"{key}SPIN", spin, now):
+            if self._latched(f"{key}SPIN", spin, now):
                 head.append_text(_lamp("SPIN", True, "orange3"))
-            elif w.temp_c >= hot:
+            if w.temp_c >= hot:
                 head.append_text(_lamp("HOT", True, "red"))
             temp_line = _bar_line(
                 "temp ", _hbar(w.temp_c, 0, 220, bar_w, zones=_temp_zones(cfg)),
@@ -415,18 +415,18 @@ class TyresBlock(Static):
                     f" {temp:4.0f}°C", value_style=_temp_style(temp, cfg)))
         lines.append(_bar_line(
             "Balance F-R temp ",
-            _center_bar(front_t - rear_t, 30, bal_w, "yellow", warn_at=15),
+            _center_bar(front_t - rear_t, 60, bal_w, "yellow", warn_at=15),
             f" F{front_t:.0f}° R{rear_t:.0f}° Δ{front_t - rear_t:+.0f}°"))
         lines.append(_bar_line(
             "Balance L-R temp ",
-            _center_bar(left_t - right_t, 30, bal_w, "yellow", warn_at=15),
+            _center_bar(left_t - right_t, 60, bal_w, "yellow", warn_at=15),
             f" L{left_t:.0f}° R{right_t:.0f}° Δ{left_t - right_t:+.0f}°"))
         front_s = _avg_slip(frame, ("FL", "FR"))
         rear_s = _avg_slip(frame, ("RL", "RR"))
         if front_s is not None and rear_s is not None:
             lines.append(_bar_line(
                 "Balance F-R slip ",
-                _center_bar(front_s - rear_s, 0.2, bal_w, "bright_cyan", warn_at=0.08),
+                _center_bar(front_s - rear_s, 0.35, bal_w, "bright_cyan", warn_at=0.08),
                 f" F{front_s:.3f} R{rear_s:.3f} Δ{front_s - rear_s:+.3f}"))
         return _stale_panel(_pad_lines(lines, inner_h, inner_w), title, "blue", stale_age)
 
@@ -613,7 +613,7 @@ class DriveBlock(Static):
                     f" {slip:.3f}", value_style=_slip_style(slip, cfg)))
         if front_s is not None and rear_s is not None:
             right.append(_bar_line(
-                "F-R    ", _center_bar(front_s - rear_s, 0.2, bar_w,
+                "F-R    ", _center_bar(front_s - rear_s, 0.35, bar_w,
                                        "bright_cyan", warn_at=0.08),
                 f" {front_s - rear_s:+.3f}"))
         # History as one stacked share bar with numeric shares under it.
@@ -670,7 +670,20 @@ class DriveBlock(Static):
                 style="grey70"))
         else:
             right.append(Text(""))
-        right.append(Text(""))
+        if snap.racing_time_s > 1.0:
+            rt = snap.racing_time_s
+            shift = (f" shift{snap.shift_rpm_delta_sum / snap.shift_count:+.0f}rpm"
+                     f"x{snap.shift_count}") if snap.shift_count else ""
+            right.append(Text(
+                f"Full {snap.full_throttle_time_s / rt * 100:.0f}%"
+                f" Brk {snap.brake_time_s / rt * 100:.0f}%"
+                f" Coast {snap.coast_time_s / rt * 100:.0f}%"
+                f" Both {snap.both_pedals_time_s / rt * 100:.0f}%"
+                f" {snap.distance_km:.1f}km"
+                f" Eng {snap.engine_on_time_s / rt * 100:.0f}%{shift}",
+                style="grey70"))
+        else:
+            right.append(Text(""))
         if frame.car_id and frame.car_id != self._latch_car_id:
             self._latch_car_id = frame.car_id
             self._motors_seen = False
@@ -793,7 +806,7 @@ class DynamicsBlock(Static):
                 "Steer  ", _center_bar(deg, 180, bar_w, "bright_green", warn_at=120),
                 f" {deg:+5.0f}°", value_style="bright_green"))
             right.append(_bar_line(
-                "Rate   ", _center_bar(rate, 3.0, bar_w, "green", warn_at=2.0),
+                "Rate   ", _center_bar(_soft(rate, 3.0), 3.0, bar_w, "green", warn_at=2.0),
                 f" {rate:+5.2f}rad/s", value_style="green"))
         else:
             right.append(Text("Steer -- (no extended data)", style="grey50"))
@@ -824,12 +837,33 @@ class DynamicsBlock(Static):
                 right.append(_bar_line(
                     label, _center_bar(value, 3.0, bar_w, color, warn_at=2.0),
                     f" {value:+6.2f}g", value_style=color))
+        # rotation_pyr + north_south is a quaternion (x,y,z,w), norm
+        # 1.000000 on all 802k frames checked; forward is -Z. True
+        # pitch/roll angles and drift angle beta (velocity heading
+        # minus car heading; + = velocity left of the nose).
+        q = frame.rotation_pyr
+        qw = frame.north_south
+        fwd_y = -2.0 * (q.y * q.z + q.x * qw)
+        pitch_deg = math.degrees(math.asin(max(-1.0, min(1.0, fwd_y))))
+        up_x = 2.0 * (q.x * q.z + q.y * qw)
+        up_y = 1.0 - 2.0 * (q.x * q.x + q.z * q.z)
+        roll_deg = math.degrees(math.atan2(up_x, up_y))
+        vel0 = frame.velocity_xyz
+        if math.hypot(vel0.x, vel0.z) > 3.0:
+            car_h = 2.0 * math.atan2(q.y, qw) + math.pi
+            vel_h = math.atan2(vel0.x, vel0.z)
+            beta = math.degrees(math.atan2(
+                math.sin(vel_h - car_h), math.cos(vel_h - car_h)))
+        else:
+            beta = 0.0
         right.append(_bar_line(
-            "Pitch  ", _center_bar(_soft(av.x, 1.0), 2.0, bar_w, "magenta", warn_at=1.0),
-            f" {av.x:+5.2f}rad/s", value_style="magenta"))
-        right.append(_bar_line(
-            "Roll   ", _center_bar(_soft(av.z, 1.0), 2.0, bar_w, "magenta", warn_at=1.0),
-            f" {av.z:+5.2f}rad/s", value_style="magenta"))
+            "Beta   ", _center_bar(beta, 30.0, bar_w, "bright_magenta",
+                                   warn_at=10.0),
+            f" {beta:+5.1f}°", value_style="bright_magenta"))
+        right.append(Text(
+            f"Pitch {pitch_deg:+5.1f}°  Roll {roll_deg:+5.1f}°"
+            + ("  DRIFT" if abs(beta) >= 10.0 else ""),
+            style="magenta"))
         # Road bank/grade from the road-plane normal rotated into the
         # car frame (real captures: bank -17.6..18.8 deg, grade
         # -9.7..8.5 deg). Bank + = road tilts down to the right.
