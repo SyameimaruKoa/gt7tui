@@ -353,7 +353,7 @@ class TyresBlock(Static):
             head.append(f"{key} ", style="bold white")
             head.append(f"{roles.get(key, ''):<7}", style="grey70")
             if cell_w >= 44:
-                head.append(f"Ø{w.diameter_m * 100:.0f}cm ", style="grey50")
+                head.append(f"Ø{w.diameter_m * 200:.0f}cm ", style="grey50")
             head.append(f"{w.speed_kph:5.1f}km/h ", style="grey70")
             now = time.monotonic()
             hot = float(cfg.thresholds.get("tyre_temp", {}).get("hot", 110.0))
@@ -1013,7 +1013,7 @@ class PowertrainBlock(Static):
         )
         lines.append(Text(
             f"Shift {frame.rev_warning or '--'}rpm  Limit {frame.rev_limiter or '--'}rpm  "
-            f"ratio {ratio}  unk {frame.gear_ratio_unknown:.3f}",
+            f"ratio {ratio}  R {frame.gear_ratio_unknown:.3f}",
             style="grey70"))
         if inner_h >= 12:
             ratios = " ".join(f"{r:.2f}" if r > 0 else "--" for r in frame.gear_ratios)
