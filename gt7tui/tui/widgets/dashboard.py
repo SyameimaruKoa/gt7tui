@@ -165,6 +165,15 @@ def _soft(value: float, knee: float = 40.0) -> float:
     return knee * math.tanh(value / knee)
 
 
+def _engine_on(frame) -> bool:
+    # Indirect: on series hybrids rpm is the motor side, while
+    # engine_output / oil pressure drop to exactly 0 when the engine
+    # stops (Qashqai / e:HEV captures, fuel-burn correlation 0.96+).
+    return (not frame.is_ev and (
+        (frame.engine_output or 0.0) > 0.05
+        or frame.oil_pressure_bar > 2.0))
+
+
 def _lamp(label: str, on: bool, color: str = "yellow") -> Text:
     """Fixed-width warning lamp: lit with a coloured background, dim when
     off, so the row never changes shape (stream/always-on friendly)."""
@@ -634,9 +643,7 @@ class DriveBlock(Static):
         # field is the motor side, while engine_output / oil pressure
         # drop to exactly 0 when the engine stops (verified on
         # Qashqai / e:HEV captures, fuel-burn correlation 0.96+).
-        eng_on = (not frame.is_ev and (
-            (frame.engine_output or 0.0) > 0.05
-            or frame.oil_pressure_bar > 2.0))
+        eng_on = _engine_on(frame)
         lamp_rows = [
             [("ENG", eng_on, "orange3"),
              ("TCS", tcs_on, "yellow"),
@@ -683,10 +690,13 @@ class DriveBlock(Static):
             right.append(_bar_line(
                 "Elec   ", _center_bar(er, 1.0, bar_w, color),
                 f" {label} {er:+.2f}", value_style=f"bold {color}"))
-            engine = frame.engine_output or 0.0
-            right.append(_bar_line(
-                "Engine ", _center_bar(engine, 2.0, bar_w, "orange3"),
-                f" {engine:+.2f}", value_style="orange3"))
+            if frame.is_ev:
+                right.append(Text("Engine -- (EV)", style="grey50"))
+            else:
+                engine = frame.engine_output or 0.0
+                right.append(_bar_line(
+                    "Engine ", _center_bar(engine, 2.0, bar_w, "orange3"),
+                    f" {engine:+.2f}", value_style="orange3"))
             if self._motors_seen:
                 motors = frame.motor_outputs or (0.0, 0.0, 0.0, 0.0)
                 for i, v in enumerate(motors):
@@ -895,13 +905,19 @@ class PowertrainBlock(Static):
                 value_style="cyan"))
         else:
             lines.append(Text("Boost  -- (NA)", style="grey50"))
-        lines.append(_bar_line(
+        if frame.is_ev:
+            lines.append(Text("OilP   -- (EV)", style="grey50"))
+        else:
+            lines.append(_bar_line(
             "OilP   ",
             _hbar(frame.oil_pressure_bar, 0, 10, bar_w,
                   zones=[(1.0, "red"), (2.0, "yellow"), (7.0, "green"),
                          (1e9, "yellow")]),
             f" {frame.oil_pressure_bar:4.1f}bar", value_style="yellow3"))
-        if frame.oil_pressure_bar < 1.0 and frame.rpm > 1000 and inner_w >= 72:
+        # Suppress on a stopped series-hybrid engine: oil pressure 0
+        # there is normal (Qashqai 37.8% of racing frames).
+        if (frame.oil_pressure_bar < 1.0 and frame.rpm > 1000
+                and _engine_on(frame) and inner_w >= 72):
             lines[-1].append(" ")
             lines[-1].append_text(_lamp("LOW OILP", True, "red"))
         # Oil/water temperatures are constant (110/85C) in every real
