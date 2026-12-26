@@ -19,6 +19,30 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
+_TRAIL = []
+_CAL = None
+
+
+def _map_cal(frame):
+    # Trail/calibration live server-side: an OBS browser-source
+    # refresh must not wipe the lap of trail the calibration
+    # needs (that was why the dot never settled).
+    global _CAL
+    x, z = frame.position_xyz.x, frame.position_xyz.z
+    if not _TRAIL or math.hypot(x - _TRAIL[-1][0], z - _TRAIL[-1][1]) > 10:
+        _TRAIL.append((x, z))
+    if _CAL is None and len(_TRAIL) > 40:
+        xs = [q[0] for q in _TRAIL]
+        zs = [q[1] for q in _TRAIL]
+        cal = (min(xs), max(xs), min(zs), max(zs))
+        closed = any(math.hypot(x - q[0], z - q[1]) < 40
+                     for q in _TRAIL[:20])
+        if closed:
+            _CAL = cal
+        return cal
+    return _CAL
+
+
 def overlay_data(snap) -> dict:
     frame = snap.frame
     if frame is None:
@@ -75,6 +99,7 @@ def overlay_data(snap) -> dict:
         "pos": frame.position,
         "pos_x": round(frame.position_xyz.x,1),
         "pos_z": round(frame.position_xyz.z,1),
+        "map_cal": _map_cal(frame),
         "total_pos": frame.total_positions,
         "total_laps": frame.total_laps,
         "delta": None if snap.lap_delta_s is None else round(snap.lap_delta_s, 2),
@@ -231,10 +256,8 @@ _PAGES = {
         """<div class="live" id="w-delta" style="position:fixed;left:50%;top:14.5%;
             transform:translateX(-50%);font-size:28px;background:rgba(10,10,12,.55);padding:2px 14px;border-radius:6px;background:rgba(10,10,12,.45);border-radius:8px;padding:2px 16px;
             text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" id="w-auto" style="display:none;position:fixed;left:50%;top:14.5%;
-            transform:translateX(-50%);width:420px;font-size:22px;background:rgba(10,10,12,.55);border-radius:8px;padding:4px 18px;
-            text-shadow:0 0 5px #000,0 0 5px #000;font-variant-numeric:tabular-nums"></div>
         <div class="live" id="w-mapdot" style="display:none;position:fixed;width:12px;height:12px;border-radius:50%;background:#e60012;border:2px solid #fff;transform:translate(-50%,-50%);z-index:5"></div>
+        <div class="live" id="demo-strip" style="display:none;position:fixed;left:16px;right:16px;top:954px;height:118px;box-sizing:border-box;background:rgba(10,10,12,.72);border-radius:8px;padding:10px 18px;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000"></div>
         <div class="panel live" id="left-panel" style="position:fixed;left:16px;top:648px;width:245px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">TYRES</div>
@@ -271,6 +294,66 @@ _PAGES = {
         function row(k,v){return `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`}
         const tempHist={};function tempArrow(k,t){const h=tempHist[k]||(tempHist[k]=[]);const now=Date.now();h.push([now,t]);while(h.length&&now-h[0][0]>10000)h.shift();const d=t-h[0][1];return d>=2?' <span style="color:#f84">▲</span>':d<=-2?' <span style="color:#48f">▼</span>':''}
         function tempColor(t){return t<60?'#48f':t<90?'#4c4':t<110?'#fc0':'#f44'}
+
+        function cbarHTML(v,lim,color){const f=Math.max(-1,Math.min(1,v/lim));
+          return `<span style="position:relative;flex:1;height:9px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden">`+
+          `<i style="position:absolute;top:0;bottom:0;left:${f<0?50+f*50:50}%;width:${Math.abs(f)*50}%;background:${color}"></i>`+
+          `<span style="position:absolute;left:50%;top:0;bottom:0;width:2px;background:rgba(255,255,255,.55)"></span></span>`}
+
+        function updateMapDot(d){
+          const md=$('w-mapdot');if(!md)return;
+          if(!d.auto||!d.map_cal){md.style.display='none';return;}
+          const [x0,x1,z0,z1]=d.map_cal;
+          const mx=100,mw=410,my=412,mh=88;
+          const sc=Math.min(mw/Math.max(x1-x0,1),mh/Math.max(z1-z0,1));
+          window._dotTarget=[mx+mw/2+(d.pos_x-(x0+x1)/2)*sc,
+                             my+mh/2+(d.pos_z-(z0+z1)/2)*sc];
+          md.style.display='block';
+          if(!window._dotAnim){window._dotAnim=true;window._dotCur=window._dotTarget.slice();
+            const step=()=>{const t=window._dotTarget,c=window._dotCur;
+              if(t&&c){c[0]+=(t[0]-c[0])*0.25;c[1]+=(t[1]-c[1])*0.25;
+                md.style.left=c[0]+'px';md.style.top=c[1]+'px';}
+              requestAnimationFrame(step);};requestAnimationFrame(step);}
+        }
+        function renderDemo(d){
+          updateMapDot(d);
+          document.getElementById('left-panel').style.display='none';
+          document.getElementById('right-panel').style.display='none';
+          $('w-delta').style.display='none';
+          const el=document.getElementById('demo-strip');el.style.display='flex';
+          el.style.gap='34px';el.style.alignItems='center';
+          const rf=d.rev_limit>0?Math.min(100,d.rpm/d.rev_limit*100):0;
+          const grp=(t,inner,w)=>`<div style="width:${w}px;flex:none"><div style="color:#9aa;font-size:11px;letter-spacing:2px;margin-bottom:4px">${t}</div>${inner}</div>`;
+          const tyres=['FL','FR','RL','RR'].map(k=>{const t=d.tyres[k];
+            const slip=t.slip===null?1:Math.min(1.3,Math.max(0.7,t.slip));
+            return `<div style="width:104px"><span style="color:#9aa">${k}</span> <b style="color:${tempColor(t.temp)}">${t.temp}°C</b>`+
+            `<div class="tbar"><i style="width:${(slip-0.7)/0.6*100}%;background:${t.lock||t.spin?'#f44':'#8cf'}"></i><span class="tick" style="left:50%"></span></div>`+
+            `<span style="color:#9aa;font-size:12px">slip ${t.slip===null?'--':t.slip.toFixed(2)}${t.lock?' <b style="color:#f44">LOCK</b>':t.spin?' <b style="color:#fa0">SPIN</b>':''}</span></div>`}).join('');
+          const cden=d.charge_peak>100?d.charge_peak:100;
+          const fuelPct=d.is_ev?Math.min(100,d.fuel/cden*100):d.fuel/d.fuel_cap*100;
+          el.innerHTML=
+            grp('SPEED',`<div style="display:flex;align-items:baseline;gap:10px"><span style="font-size:44px;font-weight:bold;line-height:1">${d.speed}</span><span style="color:#9aa">km/h</span>`+
+              `<span style="font-size:34px;font-weight:bold">${d.gear<=0?'N':d.gear}</span><span style="color:#9aa">${d.rpm}rpm</span></div>`+
+              `<div style="height:7px;background:rgba(255,255,255,.22);border-radius:3px;margin-top:6px"><div style="height:7px;width:${rf}%;background:${d.rev_warn>0&&d.rpm>=d.rev_warn?'#f44':'#fc0'};border-radius:3px"></div></div>`,300)+
+            grp('PEDALS / STEER',`<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:12px"><span style="width:32px">THR</span><span style="flex:1;height:10px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden"><i style="display:block;height:100%;width:${d.thr_out}%;background:#4c4"></i></span><span style="width:36px;text-align:right;color:#fff">${d.thr_out}%</span></div>`+
+              `<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:12px;margin-top:7px"><span style="width:32px">BRK</span><span style="flex:1;height:10px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden"><i style="display:block;height:100%;width:${d.brk_in}%;background:#f44"></i></span><span style="width:36px;text-align:right;color:#fff">${d.brk_in}%</span></div>`+
+              `<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:12px;margin-top:7px"><span style="width:32px">STR</span>${cbarHTML(d.steer_deg,180,'#8cf')}<span style="width:36px;text-align:right;color:#fff">${d.steer_deg}°</span></div>`,260)+
+            grp('TYRES',`<div style="display:flex;gap:14px">${tyres}</div>`,458)+
+            grp(d.is_ev?'CHARGE':'FUEL',`<div style="height:12px;background:rgba(255,255,255,.16);border-radius:3px;overflow:hidden"><div style="height:100%;width:${fuelPct}%;background:${fuelPct<15?'#f44':d.is_ev?'#4af':'#fc0'}"></div></div>`+
+              `<div style="margin-top:6px">${d.is_ev?d.fuel:`${d.fuel}/${d.fuel_cap}L`}${d.fuel_rate>0.05?` <span style="color:#9aa">${d.is_ev?'-':''}${d.fuel_rate}${d.is_ev?'/min':'L/min'}</span>`:''}</div>`+
+              (d.fuel_per_lap>0?`<div style="color:#9aa;font-size:13px">${d.fuel_per_lap}${d.is_ev?'':'L'}/lap ~${d.laps_left} laps</div>`:''),190)+
+            grp('ELECTRIC',`<div style="display:flex;align-items:center;gap:8px;font-size:13px"><span style="width:52px;color:#9aa">${d.elec>0.05?'ASSIST':d.elec<-0.05?'REGEN':'Elec'}</span>${cbarHTML(d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4')}<span style="width:40px;text-align:right">${Math.abs(d.elec||0).toFixed(2)}</span></div>`+
+              (d.engine===null?'':`<div style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:8px"><span style="width:52px;color:#9aa">Engine</span>${cbarHTML(d.engine,1.5,d.engine>=0?'#fa4':'#48f')}<span style="width:40px;text-align:right">${d.engine.toFixed(2)}</span></div>`)+
+              `<div style="margin-top:8px;font-size:13px">${d.is_ev?'':`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ENG ON':'ENG OFF'}</span> `}`+
+              `<span style="color:#9aa">${d.motors.some(v=>Math.abs(v)>0.005)?d.motors.map((v,i)=>Math.abs(v)>0.005?`M${i} ${v>=0?'+':''}${v.toFixed(2)}`:'').filter(Boolean).join(' '):''}</span></div>`,280)+
+            grp('DYNAMICS',`<div style="display:flex;gap:14px;align-items:center"><div style="position:relative;width:72px;height:72px;flex:none;border:1px solid rgba(255,255,255,.25);border-radius:50%">`+
+              `<div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.2)"></div><div style="position:absolute;top:50%;left:0;right:0;height:1px;background:rgba(255,255,255,.2)"></div>`+
+              `<div style="position:absolute;left:25%;top:25%;width:50%;height:50%;border:1px solid rgba(255,255,255,.18);border-radius:50%"></div>`+
+              `<div style="position:absolute;width:11px;height:11px;border-radius:50%;background:${Math.hypot(d.g_lat,d.g_long)>=1.5?'#f44':Math.hypot(d.g_lat,d.g_long)>=1?'#fc0':'#8cf'};transform:translate(-50%,-50%);left:${50+Math.max(-1,Math.min(1,d.g_lat/2))*46}%;top:${50-Math.max(-1,Math.min(1,d.g_long/2))*46}%"></div></div>`+
+              `<div style="font-size:14px;line-height:1.55"><div>G ${d.g_lat.toFixed(2)} / ${d.g_long.toFixed(2)}</div>`+
+              `<div>Beta <span style="color:${Math.abs(d.beta)>=10?'#f44':Math.abs(d.beta)>=5?'#fc0':'#fff'}">${d.beta.toFixed(1)}°</span></div>`+
+              `<div style="color:#9aa">Bank ${d.bank.toFixed(1)}° Grade ${d.grade.toFixed(1)}°</div></div></div>`,300);
+        }
         function render(d){
           const pit=!!d.pit;
           document.getElementById('pit-panel').style.display=pit?'block':'none';
@@ -285,51 +368,12 @@ _PAGES = {
               (d.is_ev?'':row('ENG',`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ON':'OFF'}</span>`));
             return;
           }
+          if(d.auto){renderDemo(d);return;}
+          document.getElementById('demo-strip').style.display='none';
           document.getElementById('left-panel').style.display='block';
           document.getElementById('right-panel').style.display='block';
           $('w-delta').innerHTML=(d.auto||d.delta===null||Math.abs(d.delta)>10)?'':deltaHTML(d);$('w-delta').style.display=(!d.auto&&d.delta!==null&&Math.abs(d.delta)<=10)?'block':'none';
-          const md=$('w-mapdot');if(md&&!d.auto)md.style.display='none';if(md&&d.auto&&d.pos_x!==undefined){
-            window._trail=window._trail||[];const tr=window._trail;
-            if(!tr.length||Math.hypot(d.pos_x-tr[tr.length-1][0],d.pos_z-tr[tr.length-1][1])>10)tr.push([d.pos_x,d.pos_z]);
-            if(!window._cal&&tr.length>40){
-              let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
-              for(const q of tr){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);z0=Math.min(z0,q[1]);z1=Math.max(z1,q[1]);}
-              // Freeze calibration once the trail closes a loop
-              // (back near an early point): a growing bbox rescales
-              // the dot every poll and looks like jitter.
-              const closed=tr.slice(0,20).some(q=>Math.hypot(d.pos_x-q[0],d.pos_z-q[1])<40);
-              if(closed)window._cal={x0,x1,z0,z1};
-              window._calLive={x0,x1,z0,z1};}
-            const cal=window._cal||window._calLive;
-            if(cal){const mx=96,mw=424,my=424,mh=100;
-              const sc=Math.min(mw/Math.max(cal.x1-cal.x0,1),mh/Math.max(cal.z1-cal.z0,1));
-              window._dotTarget=[mx+mw/2+(d.pos_x-(cal.x0+cal.x1)/2)*sc,
-                                 my+mh/2+(d.pos_z-(cal.z0+cal.z1)/2)*sc];
-              md.style.display='block';
-              if(!window._dotAnim){window._dotAnim=true;window._dotCur=window._dotTarget.slice();
-                const step=()=>{const t=window._dotTarget,c=window._dotCur;
-                  if(t&&c){c[0]+=(t[0]-c[0])*0.25;c[1]+=(t[1]-c[1])*0.25;
-                    md.style.left=c[0]+'px';md.style.top=c[1]+'px';}
-                  requestAnimationFrame(step);};requestAnimationFrame(step);}}}
-          // Demo screen has its own layout: map left, grid right,
-          // settings centre-bottom. Panels go in the large free
-          // centre area, unrelated to race positions.
-          const lp=document.getElementById('left-panel'),rp=document.getElementById('right-panel');
-          if(d.auto){lp.style.left='40px';lp.style.top='952px';lp.style.width='300px';lp.style.fontSize='14px';lp.style.transform='scale(0.38)';lp.style.transformOrigin='top left';
-            rp.style.left='180px';rp.style.top='952px';rp.style.width='300px';rp.style.fontSize='14px';rp.style.transform='scale(0.38)';rp.style.transformOrigin='top left';}
-          else{lp.style.transform='none';rp.style.transform='none';lp.style.left='16px';lp.style.top='648px';lp.style.width='245px';lp.style.fontSize='15px';
-            rp.style.left='277px';rp.style.top='648px';rp.style.width='245px';rp.style.fontSize='15px';}
-          const wa=$('w-auto');if(wa){wa.style.display=d.auto?'block':'none';wa.style.left='1100px';wa.style.top='958px';wa.style.width='560px';wa.style.transform='translateX(-50%) scale(0.85)';wa.style.boxSizing='border-box';
-            if(d.auto){const rf=d.rev_limit>0?Math.min(100,d.rpm/d.rev_limit*100):0;
-              wa.innerHTML=`<span style="font-size:34px;font-weight:bold">${d.speed}</span>km/h`+
-              ` <span style="font-size:34px;font-weight:bold">${d.gear<=0?'N':d.gear}</span>`+
-              ` ${d.rpm}rpm`+
-              `<div style="height:6px;background:rgba(255,255,255,.25);border-radius:3px;margin:4px 0">`+
-              `<div style="height:6px;width:${rf}%;background:${d.rpm>=d.rev_warn&&d.rev_warn>0?'#f44':'#fc0'};border-radius:3px"></div></div>`+
-              `<div style="display:flex;gap:8px;font-size:13px;color:#9aa"><span>THR</span>`+
-              `<span style="flex:1;height:8px;background:rgba(255,255,255,.15);border-radius:2px;overflow:hidden"><i style="display:block;height:100%;width:${d.thr_out}%;background:#4c4"></i></span>`+
-              `<span>BRK</span><span style="flex:1;height:8px;background:rgba(255,255,255,.15);border-radius:2px;overflow:hidden"><i style="display:block;height:100%;width:${d.brk_in}%;background:#f44"></i></span>`+
-              `<span>Steer ${d.steer_deg}°</span></div>`;}}
+          const md=$('w-mapdot');if(md)md.style.display='none';
           $('tyres').innerHTML=['FL','FR','RL','RR'].map(k=>{
             const t=d.tyres[k];
             const tag=t.lock?'LOCK':t.spin?'SPIN':t.hot?'HOT':'';
