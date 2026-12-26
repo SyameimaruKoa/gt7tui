@@ -63,9 +63,10 @@ def overlay_data(snap) -> dict:
     return {
         "waiting": False,
         "pit": bool(snap.in_pit),
-        # Pre-race auto-drive (formation/rolling start): lap 0
-        # while moving. Menu is lap -1 with flags 0 (waiting).
-        "auto": bool(frame.current_lap <= 0 and frame.speed_kph > 5),
+        # Pre-race demo/auto-drive: no position (pos/total -1)
+        # while moving; lap keeps counting. Menu is lap -1
+        # with flags 0 (waiting).
+        "auto": bool(frame.position < 0 and frame.speed_kph > 5),
         "stale": age > 2.5,
         "car_id": frame.car_id,
         "speed": round(frame.speed_kph),
@@ -231,7 +232,7 @@ _PAGES = {
             transform:translateX(-50%);font-size:28px;background:rgba(10,10,12,.55);padding:2px 14px;border-radius:6px;background:rgba(10,10,12,.45);border-radius:8px;padding:2px 16px;
             text-shadow:0 0 5px #000,0 0 5px #000"></div>
         <div class="live" id="w-auto" style="display:none;position:fixed;left:50%;top:14.5%;
-            transform:translateX(-50%);font-size:22px;background:rgba(10,10,12,.55);border-radius:8px;padding:4px 18px;
+            transform:translateX(-50%);width:420px;font-size:22px;background:rgba(10,10,12,.55);border-radius:8px;padding:4px 18px;
             text-shadow:0 0 5px #000,0 0 5px #000;font-variant-numeric:tabular-nums"></div>
         <div class="live" id="w-mapdot" style="display:none;position:fixed;width:12px;height:12px;border-radius:50%;background:#e60012;border:2px solid #fff;transform:translate(-50%,-50%);z-index:5"></div>
         <div class="panel live" id="left-panel" style="position:fixed;left:16px;top:648px;width:245px;
@@ -292,12 +293,23 @@ _PAGES = {
             if(!tr.length||Math.hypot(d.pos_x-tr[tr.length-1][0],d.pos_z-tr[tr.length-1][1])>20)tr.push([d.pos_x,d.pos_z]);
             if(tr.length>4){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
               for(const q of tr){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);z0=Math.min(z0,q[1]);z1=Math.max(z1,q[1]);}
-              const mx=1505,mw=310,my=30,mh=220,sc=Math.min(mw/Math.max(x1-x0,1),mh/Math.max(z1-z0,1));
+              const mx=96,mw=424,my=424,mh=100,sc=Math.min(mw/Math.max(x1-x0,1),mh/Math.max(z1-z0,1));
               md.style.display='block';
               md.style.left=(mx+mw/2+(d.pos_x-(x0+x1)/2)*sc)+'px';
               md.style.top=(my+mh/2+(d.pos_z-(z0+z1)/2)*sc)+'px';}}
+          document.getElementById('left-panel').style.top=d.auto?'540px':'648px';
+          document.getElementById('right-panel').style.top=d.auto?'540px':'648px';
           const wa=$('w-auto');if(wa){wa.style.display=d.auto?'block':'none';
-            if(d.auto)wa.textContent=`AUTO  ${d.speed}km/h  Gear ${d.gear}  ${d.rpm}rpm`;}
+            if(d.auto){const rf=d.rev_limit>0?Math.min(100,d.rpm/d.rev_limit*100):0;
+              wa.innerHTML=`<span style="font-size:34px;font-weight:bold">${d.speed}</span>km/h`+
+              ` <span style="font-size:34px;font-weight:bold">${d.gear<=0?'N':d.gear}</span>`+
+              ` ${d.rpm}rpm`+
+              `<div style="height:6px;background:rgba(255,255,255,.25);border-radius:3px;margin:4px 0">`+
+              `<div style="height:6px;width:${rf}%;background:${d.rpm>=d.rev_warn&&d.rev_warn>0?'#f44':'#fc0'};border-radius:3px"></div></div>`+
+              `<div style="display:flex;gap:8px;font-size:13px;color:#9aa"><span>THR</span>`+
+              `<span style="flex:1;height:8px;background:rgba(255,255,255,.15);border-radius:2px;overflow:hidden"><i style="display:block;height:100%;width:${d.thr_out}%;background:#4c4"></i></span>`+
+              `<span>BRK</span><span style="flex:1;height:8px;background:rgba(255,255,255,.15);border-radius:2px;overflow:hidden"><i style="display:block;height:100%;width:${d.brk_in}%;background:#f44"></i></span>`+
+              `<span>Steer ${d.steer_deg}°</span></div>`;}}
           $('tyres').innerHTML=['FL','FR','RL','RR'].map(k=>{
             const t=d.tyres[k];
             const tag=t.lock?'LOCK':t.spin?'SPIN':t.hot?'HOT':'';
