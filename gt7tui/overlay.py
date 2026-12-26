@@ -196,7 +196,7 @@ def _page(body: str, render: str, extra_css: str = "") -> bytes:
 
 _PAGES = {
     "/overlay": _page(
-        """<div class="panel live" style="position:fixed;left:16px;bottom:16px;
+        """<div class="panel live" style="position:fixed;right:16px;top:34%;width:400px;
             font-size:20px;line-height:1.5;text-shadow:0 0 4px #000">
           <div id="delta"></div><div id="elec"></div>
           <div id="tyres" style="display:grid;grid-template-columns:1fr 1fr;gap:0 18px"></div>
