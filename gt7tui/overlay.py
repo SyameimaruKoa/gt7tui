@@ -104,10 +104,14 @@ def _save_course(trail, cal, partial=False):
         ct = _clean_trail(c["trail"])
         # Partial saves grow by inclusion: a 50-point partial is
         # contained in the 100-point one, not _same_trail. Merge
-        # by containment or every save spawns a new entry.
+        # by containment or every save spawns a new entry. But
+        # complete-vs-complete containment is a variant layout
+        # (most of the lap shared): merging it swallows the
+        # variant, so completes merge only when truly same.
         if (_same_trail(trail, ct)
-                or _frac_on(ct, trail, th=25) > 0.9
-                or _frac_on(trail, ct, th=25) > 0.9):
+                or ((partial or c.get("partial"))
+                    and (_frac_on(ct, trail, th=25) > 0.9
+                         or _frac_on(trail, ct, th=25) > 0.9))):
             if merged is None:
                 merged = c
                 # A partial never overwrites/downgrades a
@@ -150,10 +154,10 @@ def _save_course(trail, cal, partial=False):
         # subset partial is not _same_trail, so it survived and
         # kept competing with the complete course.
         courses[:] = [c for c in courses if c is merged
-                      or not (_same_trail(_clean_trail(c["trail"]),
-                                          _clean_trail(merged["trail"]))
-                              or (c.get("partial")
-                                  and _frac_on(_clean_trail(c["trail"]),
+                      or not (c.get("partial")
+                              and (_same_trail(_clean_trail(c["trail"]),
+                                               _clean_trail(merged["trail"]))
+                                   or _frac_on(_clean_trail(c["trail"]),
                                                _clean_trail(merged["trail"]),
                                                th=25) > 0.9))]
     try:
@@ -322,6 +326,10 @@ def _map_cal(frame):
             _TRAIL.clear()
             _TRAIL.extend(cleaned)
             _CAL = tuple(cand["cal"])
+            # Rejection only lasts until another layout is
+            # adopted, so switching back re-adopts instead of
+            # relearning.
+            _REJECTED_TRAILS.clear()
             return _CAL
     if not pts:
         _TRAIL.append((x, z))
@@ -332,6 +340,7 @@ def _map_cal(frame):
         _TRAIL.clear()
         _TRAIL.append((x, z))
         _LAST_SAVE_LEN = 0
+        _REJECTED_TRAILS.clear()
         return None
     if jump > 10:
         _TRAIL.append((x, z))

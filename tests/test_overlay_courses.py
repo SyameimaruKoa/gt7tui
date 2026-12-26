@@ -71,6 +71,27 @@ class SaveCourseGuardTest(unittest.TestCase):
         self.assertEqual(len(entries[0]["trail"]), len(circle))
 
 
+    def test_complete_variant_not_swallowed_by_base(self):
+        base = [(500 * math.cos(a), 500 * math.sin(a))
+                for a in [i * 0.05 for i in range(126)]]
+        overlay._save_course(base, None, partial=False)
+        # Same lap except one section detours outward: most
+        # points lie on the base, so containment merging used
+        # to swallow this variant into the base entry.
+        variant = []
+        for i in range(126):
+            a = i * 0.05
+            bump = max(0.0, 1.0 - abs(a - 0.72) / 0.35)
+            r = 500 + 150 * bump
+            variant.append((r * math.cos(a), r * math.sin(a)))
+        overlay._save_course(variant, None, partial=False)
+        entries = self.saved()
+        self.assertEqual(len(entries), 2)
+        self.assertTrue(all(not e["partial"] for e in entries))
+        self.assertIn("base", entries[1])
+        self.assertTrue(entries[1]["diff"])
+
+
 class CaptureTailTest(unittest.TestCase):
     def test_truncated_tail_is_eof_and_writes_flush(self):
         with tempfile.TemporaryDirectory() as td:
