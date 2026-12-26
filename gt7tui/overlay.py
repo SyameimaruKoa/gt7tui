@@ -316,13 +316,23 @@ def _map_candidates(frame):
         return _CAND_LIST
     _CAND_LIST_T = now
     x, z = frame.position_xyz.x, frame.position_xyz.z
-    out = []
+    found = []
     for c in _load_courses():
         cleaned = _clean_cached(c["trail"])
         if len(cleaned) < 30 or _is_rejected(cleaned):
             continue
         if _dist_to_trail(x, z, _sparse(cleaned)) < 40:
-            out.append(cleaned[::max(1, len(cleaned) // 400)])
+            xs = [q[0] for q in cleaned]; zs = [q[1] for q in cleaned]
+            found.append((max(xs) - min(xs), max(zs) - min(zs), cleaned))
+    # Variants of one course share bbox size; a different course
+    # whose coordinates happen to overlap (Sarthe vs Fuji) does
+    # not. Keep only the size group of the smallest candidate.
+    out = []
+    if found:
+        w0, h0, _ = min(found, key=lambda t: t[0] + t[1])
+        for w, h, cleaned in found:
+            if abs(w - w0) < 0.25 * w0 and abs(h - h0) < 0.25 * h0:
+                out.append(cleaned[::max(1, len(cleaned) // 400)])
     _CAND_LIST = out
     return out
 
