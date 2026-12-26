@@ -318,6 +318,10 @@ def overlay_data(snap) -> dict:
         "map_cal": _map_cal(frame),
         "map_frozen": _CAL is not None,
         "map_trail": _TRAIL[::max(1, len(_TRAIL) // 400)],
+        "map_candidates": [
+            (lambda tr: tr[::max(1, len(tr) // 400)])(
+                _clean_trail(c["trail"]))
+            for c in _load_courses()],
         "total_pos": frame.total_positions,
         "total_laps": frame.total_laps,
         "delta": None if snap.lap_delta_s is None else round(snap.lap_delta_s, 2),
@@ -552,6 +556,19 @@ _PAGES = {
           const ctx=cv.getContext('2d');ctx.clearRect(0,0,W,H);
           ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=4;ctx.lineJoin='round';ctx.lineCap='round';
           ctx.shadowColor='rgba(0,0,0,.8)';ctx.shadowBlur=4;
+          for(const cand of (d.map_candidates||[])){
+            ctx.strokeStyle='rgba(140,180,255,.45)';ctx.lineWidth=2;
+            ctx.beginPath();let cp=null;
+            for(const q of cand){
+              if(!q){cp=null;continue;}
+              const px=ox+q[0]*sc,py=oy+q[1]*sc;
+              if(!cp||Math.hypot(px-cp[0],py-cp[1])>70)ctx.moveTo(px,py);
+              else ctx.lineTo(px,py);
+              cp=[px,py];
+            }
+            ctx.stroke();
+          }
+          ctx.lineWidth=4;
           ctx.strokeStyle='rgba(255,255,255,.95)';
           ctx.beginPath();
           let prev=null;
