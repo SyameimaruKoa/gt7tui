@@ -205,7 +205,7 @@ _PAGES = {
           <div>G <span class="num" id="g"></span>
                Beta <span class="num" id="beta"></span></div>
         </div>
-        <div class="panel live" style="position:fixed;left:16px;bottom:19%;
+        <div class="panel live" style="position:fixed;left:16px;bottom:16px;
             font-size:19px;line-height:1.5">
           <div id="tyres" style="display:grid;grid-template-columns:1fr 1fr;gap:0 16px"></div>
         </div>
