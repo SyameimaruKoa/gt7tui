@@ -131,7 +131,7 @@ body{margin:0;background:transparent;color:#fff;
 .bar{height:10px;background:#333;border-radius:3px;position:relative}
 .bar>i{position:absolute;top:0;bottom:0;border-radius:3px}
 .num{font-weight:bold}
-.sec{color:#9aa;font-size:13px;letter-spacing:2px;margin:10px 0 3px}.sec:first-child{margin-top:0}.row{display:flex;justify-content:space-between;gap:12px}.row .k{color:#9aa}.row .v{font-variant-numeric:tabular-nums;text-align:right}.lamp{display:inline-block;padding:0 7px;background:rgba(255,255,255,.14);color:#9aa0a8;font-size:.8em;letter-spacing:.1em}
+.tcard{background:rgba(255,255,255,.06);border-radius:6px;padding:4px 8px}.tbar{height:5px;background:rgba(255,255,255,.15);border-radius:3px;margin-top:3px}.tbar i{display:block;height:100%;border-radius:3px}.stack{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:3px 0}.sec{color:#9aa;font-size:13px;letter-spacing:2px;margin:10px 0 3px}.sec:first-child{margin-top:0}.row{display:flex;justify-content:space-between;gap:12px}.row .k{color:#9aa}.row .v{font-variant-numeric:tabular-nums;text-align:right}.lamp{display:inline-block;padding:0 7px;background:rgba(255,255,255,.14);color:#9aa0a8;font-size:.8em;letter-spacing:.1em}
 .lamp.on{background:#e60012;color:#fff;font-weight:bold}
 .lock{color:#f44}.spin{color:#fa0}.hot{color:#f44}
 #waiting{position:fixed;inset:0;display:none;align-items:center;
@@ -213,9 +213,9 @@ _PAGES = {
             transform:translateX(-50%);font-size:28px;
             text-shadow:0 0 5px #000,0 0 5px #000"></div>
         <div class="panel live" style="position:fixed;left:16px;top:645px;width:340px;
-            font-size:15px;line-height:1.3;box-sizing:border-box">
+            font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">TYRES</div>
-          <div id="tyres" style="display:grid;grid-template-columns:1fr 1fr;gap:0 22px"></div>
+          <div id="tyres" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"></div>
           <div class="sec">FUEL</div><div id="fuel"></div>
           <div class="sec">ELECTRIC</div>
           <div class="bar" style="margin:2px 0 4px"><i id="elec-bar"></i></div>
@@ -223,18 +223,38 @@ _PAGES = {
           <div class="sec">POWERTRAIN</div><div id="pow"></div>
         </div>
         <div class="panel live" style="position:fixed;right:16px;top:685px;width:320px;
-            font-size:15px;line-height:1.3;box-sizing:border-box">
-          <div class="sec">DYNAMICS</div><div id="dyn"></div>
-          <div class="sec">SESSION</div><div id="stats"></div>
+            font-size:15px;line-height:1.35;box-sizing:border-box">
+          <div class="sec">DYNAMICS</div>
+          <div style="display:flex;gap:14px">
+            <div style="position:relative;width:96px;height:96px;flex:none;
+                 border:1px solid rgba(255,255,255,.25);border-radius:50%">
+              <div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.2)"></div>
+              <div style="position:absolute;top:50%;left:0;right:0;height:1px;background:rgba(255,255,255,.2)"></div>
+              <div id="gdot" style="position:absolute;width:11px;height:11px;border-radius:50%;
+                   background:#fc0;transform:translate(-50%,-50%)"></div>
+            </div>
+            <div id="dyn" style="flex:1"></div>
+          </div>
+          <div class="sec">SESSION</div>
+          <div class="stack" id="stack"></div>
+          <div id="stats"></div>
         </div>""",
         """function row(k,v){return `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`}
+        function tempColor(t){return t<60?'#48f':t<90?'#4c4':t<110?'#fc0':'#f44'}
         function render(d){
           $('w-delta').innerHTML=deltaHTML(d);
-          $('tyres').innerHTML=tyresHTML(d);
+          $('tyres').innerHTML=['FL','FR','RL','RR'].map(k=>{
+            const t=d.tyres[k];
+            const tag=t.lock?' LOCK':t.spin?' SPIN':t.hot?' HOT':'';
+            const slip=t.slip===null?0:Math.min(1.3,Math.max(0.7,t.slip));
+            return `<div class="tcard">${k} <b style="color:${tempColor(t.temp)}">${t.temp}°C</b>${tag}`+
+              `<div class="tbar"><i style="width:${(slip-0.7)/0.6*100}%;background:${t.lock||t.spin?'#f44':'#8cf'}"></i></div>`+
+              `<div style="color:#9aa">slip ${t.slip===null?'--':t.slip.toFixed(2)}</div></div>`;
+          }).join('');
           $('fuel').innerHTML=d.is_ev?row('Charge',d.fuel):
+            `<div class="tbar" style="height:9px"><i style="width:${d.fuel/d.fuel_cap*100}%;background:#fc0"></i></div>`+
             row('Fuel',`${d.fuel}/${d.fuel_cap}L`)+
-            (d.fuel_per_lap>0?row('Per lap',`${d.fuel_per_lap}L`)+row('Laps left','~'+d.laps_left):'')+
-            (d.fuel_rate>0.05?row('Rate',d.fuel_rate+'L/min'):'');
+            (d.fuel_per_lap>0?row('Per lap / left',`${d.fuel_per_lap}L / ~${d.laps_left}`):'');
           cbar('elec-bar',d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4');
           $('elec').innerHTML=
             row('Elec',d.elec===null?'--':d.elec.toFixed(2))+
@@ -242,26 +262,28 @@ _PAGES = {
             row('Motors',d.motors.map(v=>(v>=0?'+':'')+v.toFixed(2)).join(' '))+
             row('ENG',`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ON':'OFF'}</span>`);
           $('pow').innerHTML=
-            row('Boost',d.boost_kpa+'kPa')+row('Oil pressure',d.oilp_bar+'bar')+
-            row('Clutch',d.clutch_pct+'%')+
+            row('Boost / OilP',`${d.boost_kpa}kPa / ${d.oilp_bar}bar`)+
             row('Throttle',`${d.thr_in}→${d.thr_out}%`)+
             row('Brake',`${d.brk_in}→${d.brk_out}%`);
+          const gx=Math.max(-1,Math.min(1,d.g_lat/2)), gy=Math.max(-1,Math.min(1,d.g_long/2));
+          $('gdot').style.left=(50+gx*46)+'%'; $('gdot').style.top=(50-gy*46)+'%';
           $('dyn').innerHTML=
-            row('G lat / long',`${d.g_lat.toFixed(2)} / ${d.g_long.toFixed(2)}g`)+
+            row('G',`${d.g_lat.toFixed(2)} / ${d.g_long.toFixed(2)}g`)+
             row('Beta',d.beta.toFixed(1)+'°')+
-            row('Pitch / Roll',`${d.pitch.toFixed(1)}° / ${d.roll.toFixed(1)}°`)+
-            row('Bank / Grade',`${d.bank.toFixed(1)}° / ${d.grade.toFixed(1)}°`)+
-            row('Steer',d.steer_deg+'°')+row('Yaw rate',d.yaw_dps+'°/s')+
-            row('Ride height',d.ride_mm+'mm');
+            row('Pitch/Roll',`${d.pitch.toFixed(1)}°/${d.roll.toFixed(1)}°`)+
+            row('Bank/Grade',`${d.bank.toFixed(1)}°/${d.grade.toFixed(1)}°`)+
+            row('Steer/Yaw',`${d.steer_deg}°/${d.yaw_dps}°/s`);
           const st=d.stats,i=d.interv;
+          $('stack').innerHTML=
+            `<div style="width:${st.full}%;background:#4c4"></div>`+
+            `<div style="width:${st.brake}%;background:#f44"></div>`+
+            `<div style="width:${st.coast}%;background:#888"></div>`+
+            `<div style="width:${st.both}%;background:#fc0"></div>`;
           $('stats').innerHTML=
-            row('Full / Brake',`${st.full}% / ${st.brake}%`)+
-            row('Coast / Both',`${st.coast}% / ${st.both}%`)+
-            row('Distance',st.dist_km+'km')+
-            row('Engine on',st.eng_pct+'%')+
+            row('Full/Brake/Coast',`${st.full}%/${st.brake}%/${st.coast}%`)+
+            row('Distance / Eng',`${st.dist_km}km / ${st.eng_pct}%`)+
             (st.shift_count?row('Shift',`${st.shift_rpm}rpm x${st.shift_count}`):'')+
-            row('TCS',`${i.tcs_pct}% x${i.tcs_count}`)+
-            row('ASM',`${i.asm_pct}% x${i.asm_count}`);
+            row('TCS / ASM',`${i.tcs_pct}% x${i.tcs_count} / ${i.asm_pct}% x${i.asm_count}`);
         }"""),
     "/overlay/21-9": _page(
         """<div class="live" style="position:fixed;left:0;right:0;top:0;
