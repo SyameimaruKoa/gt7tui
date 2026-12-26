@@ -447,7 +447,7 @@ class CourseStore:
             if others and dist_to_trail(q[0], q[1], others,
                                         q[2]) < 12:
                 dup += 1
-        if sampled and dup / len(sampled) > 0.35:
+        if sampled and dup / len(sampled) > 0.6:
             self.pending_partial = trail
             return None
         trail = rotate_loop(trail)
