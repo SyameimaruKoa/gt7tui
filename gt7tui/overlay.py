@@ -461,7 +461,7 @@ _PAGES = {
               (d.engine===null?'':`<div style="display:flex;align-items:center;gap:8px;font-size:16px;margin-top:8px"><span style="width:52px;color:#9aa">Engine</span>${cbarHTML(d.engine,1.5,d.engine>=0?'#fa4':'#48f')}<span style="width:40px;text-align:right">${d.engine.toFixed(2)}</span></div>`)+
               `<div style="margin-top:8px;font-size:16px">${d.is_ev?'':`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ENG ON':'ENG OFF'}</span> `}`+
               `<span style="color:#9aa">${d.motors.some(v=>Math.abs(v)>0.005)?d.motors.map((v,i)=>Math.abs(v)>0.005?`M${i} ${v>=0?'+':''}${v.toFixed(2)}`:'').filter(Boolean).join(' '):''}</span>`+
-              `<div style="color:#9aa;font-size:16px;margin-top:4px">${d.boost_kpa>-99?`Boost ${d.boost_kpa}kPa `:''}OilP ${d.oilp_bar}bar Clutch ${d.clutch_pct}%</div></div>`,500):''));
+              `<div style="color:#9aa;font-size:16px;margin-top:4px">${d.boost_kpa>-99?`Boost ${d.boost_kpa}kPa `:''}OilP ${d.oilp_bar}bar Clutch ${d.clutch_pct}%</div></div>`,500):'');
         }
         function render(d){
           const pit=!!d.pit;
