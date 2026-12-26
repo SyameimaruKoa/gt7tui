@@ -225,8 +225,8 @@ _PAGES = {
           <div class="sec">TYRES</div>
           <div id="tyres" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"></div>
           <div class="sec" id="fuel-sec">FUEL</div><div id="fuel"></div>
-          <div class="sec">ELECTRIC</div>
-          <div class="bar" style="margin:2px 0 4px"><i id="elec-bar"></i><span style="position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;background:rgba(255,255,255,.55)"></span></div>
+          <div class="sec" id="elec-sec">ELECTRIC</div>
+          <div class="bar" id="elec-bar-wrap" style="margin:2px 0 4px"><i id="elec-bar"></i><span style="position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;background:rgba(255,255,255,.55)"></span></div>
           <div id="elec"></div>
           <div id="pow"></div>
         </div>
@@ -290,9 +290,14 @@ _PAGES = {
             `<div class="tbar" style="height:9px"><i style="width:${d.fuel/d.fuel_cap*100}%;background:${d.fuel/d.fuel_cap<0.15?'#f44':'#fc0'}"></i></div>`+
             row('Fuel',`${d.fuel}/${d.fuel_cap}L`+(d.fuel_rate>0.05?` ${d.fuel_rate}L/min`:''))+
             (d.fuel_per_lap>0?row('Per lap / left',`${d.fuel_per_lap}L / <span style="color:${d.laps_left<3?'#f44':'#fff'}">~${d.laps_left}</span>`):'');
+          if(window._eCar!==d.car_id){window._eCar=d.car_id;window._eSeen=false;window._eSince=Date.now();window._mSeen=false}
+          if(Math.abs(d.elec||0)>0.005||d.motors.some(v=>Math.abs(v)>0.005))window._eSeen=true;
+          const showElec=d.is_ev||window._eSeen||Date.now()-window._eSince<15000;
+          $('elec-sec').textContent=showElec?'ELECTRIC':'POWERTRAIN';
+          $('elec-bar-wrap').style.display=showElec?'':'none';
           cbar('elec-bar',d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4');
           $('elec').innerHTML=
-            row('Elec',d.elec===null?'--':(d.elec>0.05?'ASSIST ':d.elec<-0.05?'REGEN ':'')+Math.abs(d.elec).toFixed(2))+
+            (showElec?row('Elec',d.elec===null?'--':(d.elec>0.05?'ASSIST ':d.elec<-0.05?'REGEN ':'')+Math.abs(d.elec).toFixed(2)):'')+
             (d.engine===null?'':row('Engine',d.engine.toFixed(2)))+
             ((window._mSeen=window._mSeen||d.motors.some(v=>Math.abs(v)>0.005))?row('Motors',`<span style="white-space:nowrap">${d.motors.map((v,i)=>Math.abs(v)>0.005?`M${i} ${v>=0?'+':''}${v.toFixed(2)}`:'').filter(Boolean).join(' ')||'--'}</span>`):'')+
             (d.is_ev?'':row('ENG',`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ON':'OFF'}</span>`));
