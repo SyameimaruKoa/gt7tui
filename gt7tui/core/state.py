@@ -166,7 +166,7 @@ class StateStore:
                     if st.fuel_lap_start > 0:
                         used = st.fuel_lap_start - frame.fuel_or_charge
                         # EV capacity is 0; bound by lap-start charge.
-                        limit = (0.35 * st.fuel_lap_start if frame.is_ev
+                        limit = (0.8 * st.fuel_lap_start if frame.is_ev
                                  else 0.25 * max(frame.fuel_capacity, 1.0))
                         if (0.5 < used < limit
                                 and not st._lap_had_pit):
@@ -311,7 +311,7 @@ class StateStore:
                 # in discrete steps, so per-frame rates spike far
                 # past any sane cap and were all rejected (rate
                 # stayed 0 in a real EV consumption race).
-                if st._prev_fuel >= 0 and frame.fuel_or_charge > st._prev_fuel + 0.5:
+                if st._prev_fuel >= 0 and frame.fuel_or_charge > st._prev_fuel + 2.0:
                     # Refuel/charge jump: stale rate is meaningless.
                     st.fuel_rate_l_min = 0.0
                     st._fuel_hist = []
