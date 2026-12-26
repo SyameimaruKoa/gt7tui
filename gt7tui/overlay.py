@@ -729,6 +729,7 @@ _PAGES = {
           const cv=$('demo-map');if(!cv)return;
           const md=$('w-mapdot');if(md)md.style.display='none';
           if(!d.auto){cv.style.display='none';window._mapShown=false;return;}
+          if((!d.map_trail||d.map_trail.length<15)&&(d.map_candidates||[]).length>=1)d.map_trail=d.map_candidates[0];
           if(!d.map_trail||d.map_trail.length<15){if(!window._mapShown)cv.style.display='none';return;}
           window._mapShown=true;
           cv.style.display='block';
