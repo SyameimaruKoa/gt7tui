@@ -262,9 +262,7 @@ _PAGES = {
             row('Motors',d.motors.map(v=>(v>=0?'+':'')+v.toFixed(2)).join(' '))+
             row('ENG',`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ON':'OFF'}</span>`);
           $('pow').innerHTML=
-            row('Boost / OilP',`${d.boost_kpa}kPa / ${d.oilp_bar}bar`)+
-            row('Throttle',`${d.thr_in}→${d.thr_out}%`)+
-            row('Brake',`${d.brk_in}→${d.brk_out}%`);
+            row('Boost / OilP',`${d.boost_kpa}kPa / ${d.oilp_bar}bar`);
           const gx=Math.max(-1,Math.min(1,d.g_lat/2)), gy=Math.max(-1,Math.min(1,d.g_long/2));
           $('gdot').style.left=(50+gx*46)+'%'; $('gdot').style.top=(50-gy*46)+'%';
           $('dyn').innerHTML=
