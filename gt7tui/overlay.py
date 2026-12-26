@@ -97,6 +97,7 @@ def overlay_data(snap) -> dict:
             "asm_pct": round(snap.asm_time_s / rt * 100) if rt > 1 else 0,
             "asm_count": snap.asm_count,
         },
+        "peak_g": [round(snap.peak_g_lat/15.4,2), round(snap.peak_g_long/10.4,2)],
         "boost_kpa": round(frame.boost_kpa),
         "oilp_bar": round(frame.oil_pressure_bar, 1),
         "clutch_pct": round(frame.clutch * 100),
@@ -254,7 +255,7 @@ _PAGES = {
               `<div style="color:#9aa">slip ${t.slip===null?'--':t.slip.toFixed(2)}</div></div>`;
           }).join('');
           $('fuel').innerHTML=d.is_ev?row('Charge',d.fuel):
-            `<div class="tbar" style="height:9px"><i style="width:${d.fuel/d.fuel_cap*100}%;background:#fc0"></i></div>`+
+            `<div class="tbar" style="height:9px"><i style="width:${d.fuel/d.fuel_cap*100}%;background:${d.fuel/d.fuel_cap<0.15?'#f44':'#fc0'}"></i></div>`+
             row('Fuel',`${d.fuel}/${d.fuel_cap}L`)+
             (d.fuel_per_lap>0?row('Per lap / left',`${d.fuel_per_lap}L / ~${d.laps_left}`):'');
           cbar('elec-bar',d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4');
@@ -283,6 +284,7 @@ _PAGES = {
             row('Full/Brake/Coast',`${st.full}%/${st.brake}%/${st.coast}%`)+
             row('Distance / Eng',`${st.dist_km}km / ${st.eng_pct}%`)+
             (st.shift_count?row('Shift',`${st.shift_rpm}rpm x${st.shift_count}`):'')+
+            row('Peak G',`${d.peak_g[0]} / ${d.peak_g[1]}g`)+
             row('TCS / ASM',`${i.tcs_pct}% x${i.tcs_count} / ${i.asm_pct}% x${i.asm_count}`);
         }"""),
     "/overlay/21-9": _page(
