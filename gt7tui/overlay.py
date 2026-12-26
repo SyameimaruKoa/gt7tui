@@ -214,8 +214,8 @@ _PAGES = {
         """<div class="live" id="w-delta" style="position:fixed;left:50%;top:17.5%;
             transform:translateX(-50%);font-size:28px;
             text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="panel live" style="position:fixed;left:16px;top:640px;width:340px;
-            font-size:18px;line-height:1.5;box-sizing:border-box">
+        <div class="panel live" style="position:fixed;left:16px;top:645px;width:340px;
+            font-size:16px;line-height:1.35;box-sizing:border-box">
           <div class="sec">TYRES</div>
           <div id="tyres" style="display:grid;grid-template-columns:1fr 1fr;gap:0 22px"></div>
           <div class="sec">FUEL</div><div id="fuel"></div>
@@ -224,8 +224,8 @@ _PAGES = {
           <div id="elec"></div>
           <div class="sec">POWERTRAIN</div><div id="pow"></div>
         </div>
-        <div class="panel live" style="position:fixed;right:16px;top:640px;width:320px;
-            font-size:18px;line-height:1.5;box-sizing:border-box">
+        <div class="panel live" style="position:fixed;right:16px;top:685px;width:320px;
+            font-size:16px;line-height:1.35;box-sizing:border-box">
           <div class="sec">DYNAMICS</div><div id="dyn"></div>
           <div class="sec">SESSION</div><div id="stats"></div>
         </div>""",
