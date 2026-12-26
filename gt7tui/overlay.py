@@ -535,44 +535,101 @@ _PAGES = {
           $('w-delta').style.display='none';
           const el=document.getElementById('demo-strip');el.style.display='flex';
           el.style.gap='14px';el.style.alignItems='center';
-          const rf=d.rev_limit>0?Math.min(100,d.rpm/d.rev_limit*100):0;
-          const grp=(t,inner,w)=>`<div style="width:${w}px;flex:none"><div style="color:#9aa;font-size:13px;letter-spacing:2px;margin-bottom:3px">${t}</div>${inner}</div>`;
-          const tyres=['FL','FR','RL','RR'].map(k=>{const t=d.tyres[k];
-            const slip=t.slip===null?1:Math.min(1.3,Math.max(0.7,t.slip));
-            return `<div style="width:104px;font-size:16px"><span style="color:#9aa">${k}</span> <b style="color:${tempColor(t.temp)}">${t.temp}°C</b>`+
-            `<div class="tbar"><i style="width:${(slip-0.7)/0.6*100}%;background:${t.lock||t.spin?'#f44':'#8cf'}"></i><span class="tick" style="left:50%"></span></div>`+
-            `<span style="color:#9aa;font-size:15px">slip ${t.slip===null?'--':t.slip.toFixed(2)}${t.lock?' <b style="color:#f44">LOCK</b>':t.spin?' <b style="color:#fa0">SPIN</b>':''}</span></div>`}).join('');
           if(window._demoCar!==d.car_id){window._demoCar=d.car_id;window._eMove=false;window._eT=Date.now()}
           if(Math.abs(d.elec||0)>0.005||Math.abs(d.engine||0)>0.005||d.motors.some(v=>Math.abs(v)>0.005))window._eMove=true;
           const showElec=window._eMove||Date.now()-window._eT<15000;
-          const ex=document.getElementById('demo-extra');ex.style.display='none';
-          el.innerHTML=
-            grp('SPEED',`<div style="display:flex;align-items:baseline;gap:10px"><span style="font-size:36px;font-weight:bold;line-height:1">${d.speed}</span><span style="color:#9aa">km/h</span>`+
-              `<span style="font-size:28px;font-weight:bold">${d.gear<=0?'N':d.gear}</span><span style="color:#9aa">${d.rpm}rpm</span></div>`+
-              `<div style="height:7px;background:rgba(255,255,255,.22);border-radius:3px;margin-top:6px"><div style="height:7px;width:${rf}%;background:${d.rev_warn>0&&d.rpm>=d.rev_warn?'#f44':'#fc0'};border-radius:3px"></div></div>`,230)+
-            grp('PEDALS / STEER',`<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:15px"><span style="width:32px">THR</span><span style="flex:1;height:10px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden"><i style="display:block;height:100%;width:${d.thr_out}%;background:#4c4"></i></span><span style="width:36px;text-align:right;color:#fff">${d.thr_out}%</span></div>`+
-              `<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:15px;margin-top:7px"><span style="width:32px">BRK</span><span style="flex:1;height:10px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden"><i style="display:block;height:100%;width:${d.brk_in}%;background:#f44"></i></span><span style="width:36px;text-align:right;color:#fff">${d.brk_in}%</span></div>`+
-              `<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:15px;margin-top:7px"><span style="width:32px">STR</span>${cbarHTML(d.steer_deg,180,'#8cf')}<span style="width:36px;text-align:right;color:#fff">${d.steer_deg}°</span></div>`,320)+
-            grp('TYRES',`<div style="display:flex;gap:10px">${tyres}</div>`,446)+
-            (showElec?grp('ELECTRIC',`<div style="display:flex;align-items:center;gap:8px;font-size:15px"><span style="width:52px;color:#9aa">${d.elec>0.05?'ASSIST':d.elec<-0.05?'REGEN':'Elec'}</span>${cbarHTML(d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4')}<span style="width:40px;text-align:right">${Math.abs(d.elec||0).toFixed(2)}</span></div>`+
-              (d.engine===null?'':`<div style="display:flex;align-items:center;gap:8px;font-size:15px;margin-top:6px"><span style="width:52px;color:#9aa">Engine</span>${cbarHTML(d.engine,1.5,d.engine>=0?'#fa4':'#48f')}<span style="width:40px;text-align:right">${d.engine.toFixed(2)}</span></div>`)+
-              `<div style="margin-top:6px;font-size:15px">${d.is_ev?'':`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ENG ON':'ENG OFF'}</span> `}`+
-              `<span style="color:#9aa">${d.motors.some(v=>Math.abs(v)>0.005)?d.motors.map((v,i)=>Math.abs(v)>0.005?`M${i} ${v>=0?'+':''}${v.toFixed(2)}`:'').filter(Boolean).join(' '):''}</span>`+
-              `<span style="color:#9aa"> ${d.boost_kpa>-99?`Boost ${d.boost_kpa}kPa `:''}OilP ${d.oilp_bar}bar</span></div>`,300):'')+
-            grp('DYNAMICS',`<div style="display:flex;gap:12px;align-items:center">`+
-              `<div style="position:relative;width:68px;height:68px;flex:none;border:1px solid rgba(255,255,255,.3);border-radius:50%">`+
-              `<div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.2)"></div>`+
-              `<div style="position:absolute;top:50%;left:0;right:0;height:1px;background:rgba(255,255,255,.2)"></div>`+
-              `<div style="position:absolute;left:25%;top:25%;width:50%;height:50%;border:1px solid rgba(255,255,255,.18);border-radius:50%"></div>`+
-              `<div style="position:absolute;width:11px;height:11px;border-radius:50%;transform:translate(-50%,-50%);left:${50+Math.max(-1,Math.min(1,d.g_lat/2))*46}%;top:${50-Math.max(-1,Math.min(1,d.g_long/2))*46}%;background:${Math.hypot(d.g_lat,d.g_long)>=1.5?'#f44':Math.hypot(d.g_lat,d.g_long)>=1?'#fc0':'#8cf'}"></div></div>`+
-              `<div style="display:grid;grid-template-columns:1fr 1fr;gap:3px 16px;font-size:15px;flex:1">`+
-              `<span><span style="color:#9aa">G</span> ${d.g_lat.toFixed(2)} / ${d.g_long.toFixed(2)}g</span>`+
-              `<span><span style="color:#9aa">Beta</span> <b style="color:${Math.abs(d.beta)>=10?'#f44':Math.abs(d.beta)>=5?'#fc0':'#fff'}">${d.beta.toFixed(1)}°</b></span>`+
-              `<span><span style="color:#9aa">Bank/Grade</span> ${d.bank.toFixed(1)}° / ${d.grade.toFixed(1)}°</span>`+
-              `<span><span style="color:#9aa">Yaw</span> ${d.yaw_dps}°/s</span>`+
-              `<span><span style="color:#9aa">Pitch/Roll</span> ${d.pitch.toFixed(1)}° / ${d.roll.toFixed(1)}°</span>`+
-              `<span><span style="color:#9aa">Ride</span> ${d.ride_mm}mm</span></div></div>`,500);
+          document.getElementById('demo-extra').style.display='none';
+          // Build the strip DOM once; per tick only text
+          // and bar widths change. Rebuilding innerHTML
+          // at 20 Hz was the OBS browser CPU sink.
+          if(!window._stripBuilt){
+            window._stripBuilt=true;
+            const grp=(t,inner,w)=>`<div style="width:${w}px;flex:none"><div style="color:#9aa;font-size:13px;letter-spacing:2px;margin-bottom:3px">${t}</div>${inner}</div>`;
+            const tyre=k=>`<div style="width:104px;font-size:16px"><span style="color:#9aa">${k}</span> <b id="dt-${k}"></b>`+
+              `<div class="tbar"><i id="ds-${k}"></i><span class="tick" style="left:50%"></span></div>`+
+              `<span style="color:#9aa;font-size:15px">slip <span id="dv-${k}"></span> <b id="dl-${k}"></b></span></div>`;
+            const bar=(id,label,color)=>`<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:15px;margin-top:7px"><span style="width:32px">${label}</span><span style="flex:1;height:10px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden"><i id="${id}" style="display:block;height:100%;background:${color}"></i></span><span id="${id}v" style="width:36px;text-align:right;color:#fff"></span></div>`;
+            const cbar=(id,label)=>`<div style="display:flex;align-items:center;gap:8px;font-size:15px;margin-top:6px"><span id="${id}l" style="width:52px;color:#9aa">${label}</span><span style="position:relative;flex:1;height:9px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden"><i id="${id}" style="position:absolute;top:0;bottom:0"></i><span style="position:absolute;left:50%;top:0;bottom:0;width:2px;background:rgba(255,255,255,.55)"></span></span><span id="${id}v" style="width:40px;text-align:right"></span></div>`;
+            el.innerHTML=
+              grp('SPEED',`<div style="display:flex;align-items:baseline;gap:10px"><span id="d-speed" style="font-size:36px;font-weight:bold;line-height:1"></span><span style="color:#9aa">km/h</span>`+
+                `<span id="d-gear" style="font-size:28px;font-weight:bold"></span><span id="d-rpm" style="color:#9aa"></span></div>`+
+                `<div style="height:7px;background:rgba(255,255,255,.22);border-radius:3px;margin-top:6px"><div id="d-rf" style="height:7px;border-radius:3px"></div></div>`,230)+
+              grp('PEDALS / STEER',bar('d-thr','THR','#4c4')+bar('d-brk','BRK','#f44')+
+                `<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:15px;margin-top:7px"><span style="width:32px">STR</span><span style="position:relative;flex:1;height:9px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden"><i id="d-str" style="position:absolute;top:0;bottom:0;background:#8cf"></i><span style="position:absolute;left:50%;top:0;bottom:0;width:2px;background:rgba(255,255,255,.55)"></span></span><span id="d-strv" style="width:36px;text-align:right;color:#fff"></span></div>`,320)+
+              grp('TYRES',`<div style="display:flex;gap:10px">${['FL','FR','RL','RR'].map(tyre).join('')}</div>`,446)+
+              `<div id="d-elecgrp" style="width:300px;flex:none"><div style="color:#9aa;font-size:13px;letter-spacing:2px;margin-bottom:3px">ELECTRIC</div>`+
+                cbar('d-elec','Elec')+cbar('d-eng','Engine')+
+                `<div style="margin-top:6px;font-size:15px"><span id="d-englamp"></span> <span id="d-motors" style="color:#9aa"></span> <span id="d-boost" style="color:#9aa"></span></div></div>`+
+              grp('DYNAMICS',`<div style="display:flex;gap:12px;align-items:center">`+
+                `<div style="position:relative;width:68px;height:68px;flex:none;border:1px solid rgba(255,255,255,.3);border-radius:50%">`+
+                `<div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.2)"></div>`+
+                `<div style="position:absolute;top:50%;left:0;right:0;height:1px;background:rgba(255,255,255,.2)"></div>`+
+                `<div style="position:absolute;left:25%;top:25%;width:50%;height:50%;border:1px solid rgba(255,255,255,.18);border-radius:50%"></div>`+
+                `<div id="d-gdot" style="position:absolute;width:11px;height:11px;border-radius:50%;transform:translate(-50%,-50%)"></div></div>`+
+                `<div style="display:grid;grid-template-columns:1fr 1fr;gap:3px 16px;font-size:15px;flex:1">`+
+                `<span><span style="color:#9aa">G</span> <span id="d-g"></span></span>`+
+                `<span><span style="color:#9aa">Beta</span> <b id="d-beta"></b></span>`+
+                `<span><span style="color:#9aa">Bank/Grade</span> <span id="d-bank"></span></span>`+
+                `<span><span style="color:#9aa">Yaw</span> <span id="d-yaw"></span></span>`+
+                `<span><span style="color:#9aa">Pitch/Roll</span> <span id="d-pr"></span></span>`+
+                `<span><span style="color:#9aa">Ride</span> <span id="d-ride"></span></span></div></div>`,500);
+          }
+          const set=(id,v)=>{const e=$(id);if(e&&e.textContent!==v)e.textContent=v;};
+          const setBar=(id,pct)=>{const e=$(id);if(e)e.style.width=pct+'%';};
+          const setCbar=(id,v,lim,color)=>{const e=$(id);if(!e)return;
+            const f=Math.max(-1,Math.min(1,v/lim));
+            e.style.background=color;
+            e.style.left=(f<0?50+f*50:50)+'%';
+            e.style.width=Math.abs(f)*50+'%';};
+          set('d-speed',''+d.speed);
+          set('d-gear',d.gear<=0?'N':''+d.gear);
+          set('d-rpm',d.rpm+'rpm');
+          const rf=d.rev_limit>0?Math.min(100,d.rpm/d.rev_limit*100):0;
+          const rfe=$('d-rf');rfe.style.width=rf+'%';
+          rfe.style.background=d.rev_warn>0&&d.rpm>=d.rev_warn?'#f44':'#fc0';
+          setBar('d-thr',d.thr_out);set('d-thrv',d.thr_out+'%');
+          setBar('d-brk',d.brk_in);set('d-brkv',d.brk_in+'%');
+          setCbar('d-str',d.steer_deg,180,'#8cf');set('d-strv',d.steer_deg+'°');
+          for(const k of ['FL','FR','RL','RR']){
+            const t=d.tyres[k];
+            const te=$('dt-'+k);te.textContent=t.temp+'°C';te.style.color=tempColor(t.temp);
+            const slip=t.slip===null?1:Math.min(1.3,Math.max(0.7,t.slip));
+            const se=$('ds-'+k);se.style.width=((slip-0.7)/0.6*100)+'%';
+            se.style.background=t.lock||t.spin?'#f44':'#8cf';
+            set('dv-'+k,t.slip===null?'--':t.slip.toFixed(2));
+            const le=$('dl-'+k);
+            le.textContent=t.lock?'LOCK':t.spin?'SPIN':'';
+            le.style.color=t.lock?'#f44':'#fa0';
+          }
+          $('d-elecgrp').style.display=showElec?'':'none';
+          if(showElec){
+            set('d-elecl',d.elec>0.05?'ASSIST':d.elec<-0.05?'REGEN':'Elec');
+            setCbar('d-elec',d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4');
+            set('d-elecv',Math.abs(d.elec||0).toFixed(2));
+            const hasEng=d.engine!==null;
+            $('d-eng').parentElement.parentElement.style.display=hasEng?'flex':'none';
+            if(hasEng){setCbar('d-eng',d.engine,1.5,d.engine>=0?'#fa4':'#48f');
+              set('d-engv',d.engine.toFixed(2));}
+            const lamp=$('d-englamp');
+            lamp.className=d.is_ev?'':'lamp '+(d.eng_on?'on':'');
+            lamp.textContent=d.is_ev?'':(d.eng_on?'ENG ON':'ENG OFF');
+            set('d-motors',d.motors.some(v=>Math.abs(v)>0.005)
+              ?d.motors.map((v,i)=>Math.abs(v)>0.005?`M${i} ${v>=0?'+':''}${v.toFixed(2)}`:'').filter(Boolean).join(' '):'');
+            set('d-boost',(d.boost_kpa>-99?`Boost ${d.boost_kpa}kPa `:'')+`OilP ${d.oilp_bar}bar`);
+          }
+          const gd=$('d-gdot');
+          gd.style.left=(50+Math.max(-1,Math.min(1,d.g_lat/2))*46)+'%';
+          gd.style.top=(50-Math.max(-1,Math.min(1,d.g_long/2))*46)+'%';
+          gd.style.background=Math.hypot(d.g_lat,d.g_long)>=1.5?'#f44':Math.hypot(d.g_lat,d.g_long)>=1?'#fc0':'#8cf';
+          set('d-g',d.g_lat.toFixed(2)+' / '+d.g_long.toFixed(2)+'g');
+          const be=$('d-beta');be.textContent=d.beta.toFixed(1)+'°';
+          be.style.color=Math.abs(d.beta)>=10?'#f44':Math.abs(d.beta)>=5?'#fc0':'#fff';
+          set('d-bank',d.bank.toFixed(1)+'° / '+d.grade.toFixed(1)+'°');
+          set('d-yaw',d.yaw_dps+'°/s');
+          set('d-pr',d.pitch.toFixed(1)+'° / '+d.roll.toFixed(1)+'°');
+          set('d-ride',d.ride_mm+'mm');
         }
+
         function render(d){
           const pit=!!d.pit;
           document.getElementById('pit-panel').style.display=pit?'block':'none';
