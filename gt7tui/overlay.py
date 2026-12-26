@@ -73,7 +73,7 @@ def overlay_data(snap) -> dict:
         "engine": None if frame.is_ev else round(frame.engine_output or 0.0, 2),
         "eng_on": bool(not frame.is_ev and (
             (frame.engine_output or 0.0) > 0.05
-            or frame.oil_pressure_bar > 2.0)),
+            or frame.oil_pressure_bar >= 1.5)),
         "motors": [round(v, 2) for v in (frame.motor_outputs or (0, 0, 0, 0))],
         "tyres": tyres,
         "g_lat": round(-frame.sway / 15.4, 2) if frame.sway is not None

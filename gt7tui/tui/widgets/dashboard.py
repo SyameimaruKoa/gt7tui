@@ -171,7 +171,7 @@ def _engine_on(frame) -> bool:
     # stops (Qashqai / e:HEV captures, fuel-burn correlation 0.96+).
     return (not frame.is_ev and (
         (frame.engine_output or 0.0) > 0.05
-        or frame.oil_pressure_bar > 2.0))
+        or frame.oil_pressure_bar >= 1.5))
 
 
 def _lamp(label: str, on: bool, color: str = "yellow") -> Text:

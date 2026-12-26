@@ -263,7 +263,7 @@ class StateStore:
                     st.distance_km += frame.speed_kph / 3600.0 * dt_stat
                     if (not frame.is_ev and (
                             (frame.engine_output or 0.0) > 0.05
-                            or frame.oil_pressure_bar > 2.0)):
+                            or frame.oil_pressure_bar >= 1.5)):
                         st.engine_on_time_s += dt_stat
                 # Upshift quality: rpm at the shift vs the rev-warning
                 # point (real captures: median -64..-478 rpm).
