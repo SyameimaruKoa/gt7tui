@@ -276,7 +276,7 @@ def _map_cal(frame):
             _DEV_PTS.clear()
             return _CAL
     global _MATCH_T
-    if _CAL is None and _CAND is None and time.time() - _MATCH_T > 5.0:
+    if _CAL is None and _CAND is None and time.time() - _MATCH_T > 1.0:
         # Retry: the first frame may miss the saved trail (line /
         # poll spacing), and then adoption would never happen.
         # Throttled: matching every 100 ms poll stalls /data.
@@ -379,7 +379,7 @@ def _map_candidates(frame):
     if _CAL is not None:
         return []
     now = time.time()
-    if now - _CAND_LIST_T < 5.0:
+    if now - _CAND_LIST_T < 1.0:
         return _CAND_LIST
     _CAND_LIST_T = now
     x, z = frame.position_xyz.x, frame.position_xyz.z
