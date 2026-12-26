@@ -87,6 +87,7 @@ def overlay_data(snap) -> dict:
         "grade": round(grade, 1),
         "fuel": round(frame.fuel_or_charge, 1),
         "fuel_cap": frame.fuel_capacity,
+        "charge_peak": round(snap.ev_peak_charge, 1),
         "is_ev": frame.is_ev,
         "fuel_per_lap": round(snap.fuel_per_lap, 1),
         "fuel_rate": round(snap.fuel_rate_l_min, 1),
@@ -188,10 +189,10 @@ function deltaHTML(d){
     `${d.delta>=0?'+':''}${d.delta.toFixed(2)}s</span>`;
 }
 function elecHTML(d){
-  const m=d.motors.map((v,i)=>`M${i} ${v>=0?'+':''}${v.toFixed(2)}`).join(' ');
+  const m=d.motors.some(v=>Math.abs(v)>0.005)?d.motors.map((v,i)=>`M${i} ${v>=0?'+':''}${v.toFixed(2)}`).join(' '):'';
   return `Elec <span class="num">${d.elec===null?'--':d.elec.toFixed(2)}</span>`+
     (d.engine===null?'':` Engine <span class="num">${d.engine.toFixed(2)}</span>`)+
-    ` <span class="lamp ${d.eng_on?'on':''}">ENG</span><br>${m}`;
+    (d.is_ev?'':` <span class="lamp ${d.eng_on?'on':''}">ENG</span>`)+(m?`<br>${m}`:'');
 }
 function statsHTML(d){
   const s=d.stats,i=d.interv;
@@ -220,7 +221,7 @@ _PAGES = {
             font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">TYRES</div>
           <div id="tyres" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"></div>
-          <div class="sec">FUEL</div><div id="fuel"></div>
+          <div class="sec" id="fuel-sec">FUEL</div><div id="fuel"></div>
           <div class="sec">ELECTRIC</div>
           <div class="bar" style="margin:2px 0 4px"><i id="elec-bar"></i><span style="position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;background:rgba(255,255,255,.55)"></span></div>
           <div id="elec"></div>
@@ -261,9 +262,9 @@ _PAGES = {
             $('w-delta').style.display='none';
             $('pit').innerHTML=
               ['FL','FR','RL','RR'].map(k=>row(k+' tyre',`<b style="color:${tempColor(d.tyres[k].temp)}">${d.tyres[k].temp}°C</b>`)).join('')+
-              row('Fuel',`${d.fuel}/${d.fuel_cap}L`)+
-              (d.fuel_per_lap>0?row('Per lap / left',`${d.fuel_per_lap}L / ~${d.laps_left}`):'')+
-              row('ENG',`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ON':'OFF'}</span>`);
+              (d.is_ev?row('Charge',d.fuel):row('Fuel',`${d.fuel}/${d.fuel_cap}L`))+
+              (d.fuel_per_lap>0?row('Per lap / left',`${d.fuel_per_lap}${d.is_ev?'':'L'} / ~${d.laps_left}`):'')+
+              (d.is_ev?'':row('ENG',`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ON':'OFF'}</span>`));
             return;
           }
           document.getElementById('left-panel').style.display='block';
@@ -277,7 +278,12 @@ _PAGES = {
               `<div class="tbar"><i style="width:${(slip-0.7)/0.6*100}%;background:${t.lock||t.spin?'#f44':'#8cf'}"></i><span class="tick" style="left:50%"></span></div>`+
               `<div style="display:flex;justify-content:space-between;color:#9aa;white-space:nowrap"><span style="flex:none">slip ${t.slip===null?'--':t.slip.toFixed(2)}</span><span style="flex:none;min-width:38px;text-align:right;color:#f44;font-weight:bold">${tag}</span></div></div>`;
           }).join('');
-          $('fuel').innerHTML=d.is_ev?row('Charge',d.fuel):
+          $('fuel-sec').textContent=d.is_ev?'CHARGE':'FUEL';
+          const cden=d.charge_peak>100?d.charge_peak:100;
+          $('fuel').innerHTML=d.is_ev?
+            `<div class="tbar" style="height:9px"><i style="width:${Math.min(100,d.fuel/cden*100)}%;background:${d.fuel/cden<0.15?'#f44':'#4af'}"></i></div>`+
+            row('Charge',d.fuel+(d.fuel_rate>0.05?` -${d.fuel_rate}/min`:''))+
+            (d.fuel_per_lap>0?row('Per lap / left',`${d.fuel_per_lap} / <span style="color:${d.laps_left<3?'#f44':'#fff'}">~${d.laps_left}</span>`):''):
             `<div class="tbar" style="height:9px"><i style="width:${d.fuel/d.fuel_cap*100}%;background:${d.fuel/d.fuel_cap<0.15?'#f44':'#fc0'}"></i></div>`+
             row('Fuel',`${d.fuel}/${d.fuel_cap}L`+(d.fuel_rate>0.05?` ${d.fuel_rate}L/min`:''))+
             (d.fuel_per_lap>0?row('Per lap / left',`${d.fuel_per_lap}L / <span style="color:${d.laps_left<3?'#f44':'#fff'}">~${d.laps_left}</span>`):'');
@@ -286,8 +292,8 @@ _PAGES = {
             row('Elec',d.elec===null?'--':(d.elec>0.05?'ASSIST ':d.elec<-0.05?'REGEN ':'')+Math.abs(d.elec).toFixed(2))+
             (d.engine===null?'':row('Engine',d.engine.toFixed(2)))+
             (d.motors.some(v=>Math.abs(v)>0.005)?row('Motors',d.motors.map(v=>(v>=0?'+':'')+v.toFixed(2)).join(' ')):'')+
-            row('ENG',`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ON':'OFF'}</span>`);
-          $('pow').innerHTML=d.boost_kpa<=-99?
+            (d.is_ev?'':row('ENG',`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ON':'OFF'}</span>`));
+          $('pow').innerHTML=d.is_ev?'':d.boost_kpa<=-99?
             row('OilP',`${d.oilp_bar}bar`):
             row('Boost / OilP',`${d.boost_kpa}kPa / ${d.oilp_bar}bar`);
           const gx=Math.max(-1,Math.min(1,d.g_lat/2)), gy=Math.max(-1,Math.min(1,d.g_long/2));

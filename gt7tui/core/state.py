@@ -159,11 +159,14 @@ class StateStore:
             # Fuel use per lap (real captures: 3.6-21.9 L/lap when
             # consumption is on, exactly 0 when off). Only a completed
             # lap with a real drop counts.
-            if not frame.is_ev and frame.current_lap > 0:
+            if frame.current_lap > 0:
                 if st.fuel_lap_start < 0 or frame.current_lap != st.current_lap_seen:
                     if st.fuel_lap_start > 0:
                         used = st.fuel_lap_start - frame.fuel_or_charge
-                        if (0.5 < used < 0.25 * max(frame.fuel_capacity, 1.0)
+                        # EV capacity is 0; bound by lap-start charge.
+                        limit = (0.35 * st.fuel_lap_start if frame.is_ev
+                                 else 0.25 * max(frame.fuel_capacity, 1.0))
+                        if (0.5 < used < limit
                                 and not st._lap_had_pit):
                             # Median over completed laps: partial laps
                             # (pit, session edges) would skew a single
@@ -306,10 +309,14 @@ class StateStore:
                 # consumption on (exactly 0 otherwise).
                 dt_fuel = vel_time - st._prev_vel_time if st._prev_velocity else 0.0
                 if st._prev_fuel >= 0 and 0.0 < dt_fuel < 0.5:
-                    rate = (st._prev_fuel - frame.fuel_or_charge) / dt_fuel * 60.0
-                    if -1.0 < rate < 100.0:
-                        st.fuel_rate_l_min = (
-                            st.fuel_rate_l_min * 0.98 + rate * 0.02)
+                    if frame.fuel_or_charge > st._prev_fuel + 0.5:
+                        # Refuel/charge jump: stale rate is meaningless.
+                        st.fuel_rate_l_min = 0.0
+                    else:
+                        rate = (st._prev_fuel - frame.fuel_or_charge) / dt_fuel * 60.0
+                        if -1.0 < rate < 30.0:
+                            st.fuel_rate_l_min = (
+                                st.fuel_rate_l_min * 0.98 + rate * 0.02)
                 st._prev_fuel = frame.fuel_or_charge
             st._prev_pos = pos
             st._prev_flags_8f = frame.flags_8f
