@@ -159,7 +159,7 @@ class StateStore:
                 if st.fuel_lap_start < 0 or frame.current_lap != st.current_lap_seen:
                     if st.fuel_lap_start > 0:
                         used = st.fuel_lap_start - frame.fuel_or_charge
-                        if used > 0.5:
+                        if 0.5 < used < 0.35 * max(frame.fuel_capacity, 1.0):
                             # Median over completed laps: partial laps
                             # (pit, session edges) would skew a single
                             # reading (seen 1.1-21.9 in one capture).

@@ -250,7 +250,7 @@ _PAGES = {
         const tempHist={};function tempArrow(k,t){const h=tempHist[k]||(tempHist[k]=[]);const now=Date.now();h.push([now,t]);while(h.length&&now-h[0][0]>10000)h.shift();const d=t-h[0][1];return d>=2?' <span style="color:#f84">▲</span>':d<=-2?' <span style="color:#48f">▼</span>':''}
         function tempColor(t){return t<60?'#48f':t<90?'#4c4':t<110?'#fc0':'#f44'}
         function render(d){
-          $('w-delta').innerHTML=d.delta===null?'':deltaHTML(d);$('w-delta').style.display=d.delta===null?'none':'block';
+          $('w-delta').innerHTML=(d.delta===null||Math.abs(d.delta)>30)?'':deltaHTML(d);$('w-delta').style.display=d.delta===null?'none':'block';
           $('tyres').innerHTML=['FL','FR','RL','RR'].map(k=>{
             const t=d.tyres[k];
             const tag=t.lock?' LOCK':t.spin?' SPIN':t.hot?' HOT':'';
@@ -265,7 +265,7 @@ _PAGES = {
             (d.fuel_per_lap>0?row('Per lap / left',`${d.fuel_per_lap}L / <span style="color:${d.laps_left<3?'#f44':'#fff'}">~${d.laps_left}</span>`):'');
           cbar('elec-bar',d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4');
           $('elec').innerHTML=
-            row('Elec',d.elec===null?'--':(d.elec>0.05?'ASSIST ':d.elec<-0.05?'REGEN ':'')+d.elec.toFixed(2))+
+            row('Elec',d.elec===null?'--':(d.elec>0.05?'ASSIST ':d.elec<-0.05?'REGEN ':'')+Math.abs(d.elec).toFixed(2))+
             (d.engine===null?'':row('Engine',d.engine.toFixed(2)))+
             (d.motors.some(v=>Math.abs(v)>0.005)?row('Motors',d.motors.map(v=>(v>=0?'+':'')+v.toFixed(2)).join(' ')):'')+
             row('ENG',`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ON':'OFF'}</span>`);
