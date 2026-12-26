@@ -139,7 +139,7 @@ function cbar(id,v,lim,color){
 async function tick(){
   try{
     const d=await (await fetch('/data')).json();
-    $('waiting').style.display=d.waiting?'flex':'none';
+    $('waiting').style.display='none';
     document.querySelectorAll('.live').forEach(e=>e.style.display=d.waiting?'none':'');
     if(d.waiting) return;
     render(d);
