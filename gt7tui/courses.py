@@ -295,6 +295,8 @@ class CourseStore:
         self.episode_trail = []
         self.last_lap = None
         self.last_pos_t = None
+        self.repair_gap = None
+        self.repair_points = []
 
     # -- storage -------------------------------------------------
 
@@ -646,6 +648,49 @@ class CourseStore:
             return None
 
         if self.cal is not None:
+            # Gap repair: while driving an adopted layout,
+            # collect points across a packet-loss gap and
+            # splice them in, so complete data heals itself
+            # on later laps instead of keeping straight cuts.
+            if self.repair_gap is not None:
+                i = self.repair_gap
+                if i + 1 < len(self.trail):
+                    if (not self.repair_points
+                            or _dist((x, z, y),
+                                     self.repair_points[-1])
+                            > POINT_SPACING_M):
+                        self.repair_points.append((x, z, y))
+                    if _dist((x, z, y), self.trail[i + 1]) < 25:
+                        merged = (self.trail[:i + 1]
+                                  + self.repair_points
+                                  + self.trail[i + 1:])
+                        self.trail = merged
+                        self.cal = bbox(merged)
+                        self.display_cal = self.cal
+                        if self.adopted_entry is not None:
+                            e = self.adopted_entry
+                            e.pop("base", None)
+                            e.pop("base_rot", None)
+                            e.pop("diff", None)
+                            e["trail"] = [list(q) for q in merged]
+                            e["key"] = course_key(merged)
+                            e["cal"] = list(self.cal)
+                            self.dirty = True
+                            self._write()
+                        self.repair_gap = None
+                        self.repair_points = []
+                        return self.cal
+                else:
+                    self.repair_gap = None
+                    self.repair_points = []
+            else:
+                for i in range(len(self.trail) - 1):
+                    if (_dist(self.trail[i], self.trail[i + 1]) > 35
+                            and _dist((x, z, y),
+                                      self.trail[i]) < 25):
+                        self.repair_gap = i
+                        self.repair_points = []
+                        break
             if self.trail and dist_to_trail(x, z, self.trail, y) > DEVIATION_M:
                 self.dev_count += 1
                 if self.dev_count >= DEVIATION_HITS:
