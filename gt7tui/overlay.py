@@ -82,11 +82,9 @@ def _map_sampler(store):
                     _DISP["since"] = 0.0
             else:
                 _DISP["since"] = 0.0
-            if (not frozen and _DISP["trail"]
-                    and len(trail) < 0.7 * len(_DISP["trail"])):
-                trail = _DISP["trail"]
-            else:
-                _DISP["trail"] = trail
+            # Trail itself is never held: holding a stale
+            # trail put the position dot off the line.
+            _DISP["trail"] = trail
             if len(cands) != len(_DISP["cands"]):
                 if not _DISP["cand_since"]:
                     _DISP["cand_since"] = now
