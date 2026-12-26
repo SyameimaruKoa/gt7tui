@@ -126,7 +126,10 @@ def _map_sampler(store):
                 "map_candidates": cands,
             }
         except Exception:
-            pass
+            import traceback
+            with open("gt7tui_debug.log", "a",
+                      encoding="utf-8") as _f:
+                _f.write(traceback.format_exc())
 
 
 def overlay_data(snap) -> dict:
