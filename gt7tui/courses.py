@@ -683,7 +683,8 @@ class CourseStore:
                 else:
                     self.repair_gap = None
                     self.repair_points = []
-            else:
+            elif (self.adopted_entry is not None
+                    and self.adopted_entry.get("trail")):
                 for i in range(len(self.trail) - 1):
                     if (_dist(self.trail[i], self.trail[i + 1]) > 35
                             and _dist((x, z, y),
