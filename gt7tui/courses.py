@@ -510,14 +510,21 @@ class CourseStore:
                 if abs(w - w0) < 0.25 * w0
                 and abs(h - h0) < 0.25 * h0]
 
-    def candidates(self, x, z, y):
+    def candidates(self, x, z, y, collected=None):
         now = self.clock()
         if now - self.cand_t < 1.0:
             return self.cand_list
         self.cand_t = now
+        found = self._candidates_at(x, z, y)
+        if collected and len(collected) >= 30:
+            # A candidate must explain the path driven so
+            # far, not merely pass near the current point:
+            # coordinate-overlapping courses from elsewhere
+            # touched the point but none of the trail.
+            found = [(c, t) for c, t in found
+                     if frac_on(collected, t, th=25) > 0.8]
         self.cand_list = [
-            t[::max(1, len(t) // 400)]
-            for _c, t in self._candidates_at(x, z, y)]
+            t[::max(1, len(t) // 400)] for _c, t in found]
         return self.cand_list
 
     def _adopt(self, entry, trail):

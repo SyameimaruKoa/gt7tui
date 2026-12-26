@@ -80,7 +80,8 @@ def _map_sampler(store):
                         f"{frame.position_xyz.z:.0f}\n")
             cands = _COURSES.candidates(frame.position_xyz.x,
                                         frame.position_xyz.z,
-                                        frame.position_xyz.y)
+                                        frame.position_xyz.y,
+                                         _COURSES.trail)
             trail = _COURSES.display_trail()
             # Exactly one candidate: unambiguous, show it at
             # once. Several: ambiguous, show all as candidates
