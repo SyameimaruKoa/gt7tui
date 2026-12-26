@@ -107,6 +107,7 @@ def overlay_data(snap) -> dict:
         "pos_z": round(frame.position_xyz.z,1),
         "map_cal": _map_cal(frame),
         "map_frozen": _CAL is not None,
+        "map_trail": _TRAIL[::10],
         "total_pos": frame.total_positions,
         "total_laps": frame.total_laps,
         "delta": None if snap.lap_delta_s is None else round(snap.lap_delta_s, 2),
