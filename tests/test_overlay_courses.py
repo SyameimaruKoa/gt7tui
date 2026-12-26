@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-from gt7tui import courses
+from gt7tui import courses, overlay
 from gt7tui.core.capture import CaptureReader, CaptureWriter
 
 
@@ -158,6 +158,22 @@ class CloseLoopTest(unittest.TestCase):
                            closed[-1][1] - closed[0][1])
         self.assertLess(chord, 30)
         self.assertLess(len(closed), len(pts))
+
+
+class OverlayServerTest(unittest.TestCase):
+    def test_data_route_serves_json(self):
+        import urllib.request
+        store = SimpleNamespace(snapshot=lambda: SimpleNamespace(
+            frame=None, last_packet_time=0.0))
+        server = overlay.start_overlay(store, 0)
+        try:
+            port = server.server_address[1]
+            with urllib.request.urlopen(
+                    f"http://127.0.0.1:{port}/data", timeout=5) as r:
+                data = json.load(r)
+            self.assertTrue(data["waiting"])
+        finally:
+            server.shutdown()
 
 
 class CaptureTailTest(unittest.TestCase):
