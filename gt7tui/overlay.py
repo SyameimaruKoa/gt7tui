@@ -312,7 +312,7 @@ _PAGES = {
             row('Temp F-R',`${fr>=0?'+':''}${fr.toFixed(0)}°C`)+
             row('Temp L-R',`${lr>=0?'+':''}${lr.toFixed(0)}°C`)+
             row('Peak G',`${d.peak_g[0]} / ${d.peak_g[1]}g`)+
-            row('TCS / ASM',`${i.tcs_pct}% x${i.tcs_count} / ${i.asm_pct}% x${i.asm_count}`);
+            row('Bank/Grade',`${d.bank.toFixed(1)}°/${d.grade.toFixed(1)}°`);
         }"""),
     "/overlay/21-9": _page(
         """<div class="live" style="position:fixed;left:0;right:0;top:0;
