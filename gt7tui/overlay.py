@@ -223,7 +223,7 @@ _PAGES = {
           <div class="sec">ELECTRIC</div>
           <div class="bar" style="margin:2px 0 4px"><i id="elec-bar"></i><span style="position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;background:rgba(255,255,255,.55)"></span></div>
           <div id="elec"></div>
-          <div class="sec">POWERTRAIN</div><div id="pow"></div>
+          <div id="pow"></div>
         </div>
         <div class="panel live" style="position:fixed;right:16px;top:685px;width:320px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
@@ -259,7 +259,7 @@ _PAGES = {
           $('fuel').innerHTML=d.is_ev?row('Charge',d.fuel):
             `<div class="tbar" style="height:9px"><i style="width:${d.fuel/d.fuel_cap*100}%;background:${d.fuel/d.fuel_cap<0.15?'#f44':'#fc0'}"></i></div>`+
             row('Fuel',`${d.fuel}/${d.fuel_cap}L`)+
-            (d.fuel_per_lap>0?row('Per lap / left',`${d.fuel_per_lap}L / ~${d.laps_left}`):'');
+            (d.fuel_per_lap>0?row('Per lap / left',`${d.fuel_per_lap}L / <span style="color:${d.laps_left<3?'#f44':'#fff'}">~${d.laps_left}</span>`):'');
           cbar('elec-bar',d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4');
           $('elec').innerHTML=
             row('Elec',d.elec===null?'--':(d.elec>0.05?'ASSIST ':d.elec<-0.05?'REGEN ':'')+d.elec.toFixed(2))+
@@ -269,7 +269,7 @@ _PAGES = {
           $('pow').innerHTML=
             row('Boost / OilP',`${d.boost_kpa}kPa / ${d.oilp_bar}bar`);
           const gx=Math.max(-1,Math.min(1,d.g_lat/2)), gy=Math.max(-1,Math.min(1,d.g_long/2));
-          $('gdot').style.left=(50+gx*46)+'%'; $('gdot').style.top=(50-gy*46)+'%';
+          $('gdot').style.left=(50+gx*46)+'%'; $('gdot').style.top=(50-gy*46)+'%';$('gdot').style.background=Math.hypot(d.g_lat,d.g_long)>=1.5?'#f44':Math.hypot(d.g_lat,d.g_long)>=1?'#fc0':'#8cf';
           $('dyn').innerHTML=
             row('G',`${d.g_lat.toFixed(2)} / ${d.g_long.toFixed(2)}g`)+
             row('Beta',`<span style="color:${Math.abs(d.beta)>=10?'#f44':Math.abs(d.beta)>=5?'#fc0':'#fff'}">${d.beta.toFixed(1)}°</span>`)+
@@ -284,7 +284,7 @@ _PAGES = {
             `<div style="width:${st.coast}%;background:#888"></div>`+
             `<div style="width:${st.both}%;background:#fc0"></div>`;
           $('stats').innerHTML=
-            row('Full/Brake/Coast',`${st.full}%/${st.brake}%/${st.coast}%`)+
+            row('<span style="color:#4c4">Full</span>/<span style="color:#f44">Brake</span>/<span style="color:#aaa">Coast</span>',`${st.full}%/${st.brake}%/${st.coast}%`)+
             row('Distance / Eng',`${st.dist_km}km / ${st.eng_pct}%`)+
             (st.shift_count?row('Shift',`${st.shift_rpm}rpm x${st.shift_count}`):'')+
             row('Peak G',`${d.peak_g[0]} / ${d.peak_g[1]}g`)+
