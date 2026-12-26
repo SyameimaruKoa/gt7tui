@@ -225,7 +225,7 @@ _PAGES = {
           <div id="elec"></div>
           <div id="pow"></div>
         </div>
-        <div class="panel live" style="position:fixed;right:16px;top:685px;width:320px;
+        <div class="panel live" style="position:fixed;right:336px;top:560px;width:300px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">DYNAMICS</div>
           <div style="display:flex;gap:14px">
