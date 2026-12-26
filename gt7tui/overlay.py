@@ -262,7 +262,7 @@ _PAGES = {
             (d.fuel_per_lap>0?row('Per lap / left',`${d.fuel_per_lap}L / ~${d.laps_left}`):'');
           cbar('elec-bar',d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4');
           $('elec').innerHTML=
-            row('Elec',d.elec===null?'--':d.elec.toFixed(2)+(d.elec>0.05?' ASSIST':d.elec<-0.05?' REGEN':''))+
+            row('Elec',d.elec===null?'--':(d.elec>0.05?'ASSIST ':d.elec<-0.05?'REGEN ':'')+d.elec.toFixed(2))+
             (d.engine===null?'':row('Engine',d.engine.toFixed(2)))+
             (d.motors.some(v=>Math.abs(v)>0.005)?row('Motors',d.motors.map(v=>(v>=0?'+':'')+v.toFixed(2)).join(' ')):'')+
             row('ENG',`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ON':'OFF'}</span>`);
