@@ -318,7 +318,7 @@ _PAGES = {
           const mx=100,mw=410,my=420,mh=85;
           const px=mx+(d.pos_x-x0)/Math.max(x1-x0,1)*mw;
           const py=my+(d.pos_z-z0)/Math.max(z1-z0,1)*mh;
-          md.style.transform=`translate(${px}px,${py}px) translate(-50%,-50%)`;
+          md.style.transform=`translate(${px}px,${py}px) translate(-50%,-50%)`;window._dbg=`${px.toFixed(0)},${py.toFixed(0)} ${d.pos_x},${d.pos_z}`;
           md.style.display='block';
         }
         function renderDemo(d){
@@ -339,7 +339,7 @@ _PAGES = {
           if(Math.abs(d.elec||0)>0.005||Math.abs(d.engine||0)>0.005||d.motors.some(v=>Math.abs(v)>0.005))window._eMove=true;
           const showElec=window._eMove||Date.now()-window._eT<15000;
           el.innerHTML=
-            grp('SPEED',`<div style="display:flex;align-items:baseline;gap:10px"><span style="font-size:44px;font-weight:bold;line-height:1">${d.speed}</span><span style="color:#9aa">km/h</span>`+
+            grp('SPEED '+(window._dbg||''),`<div style="display:flex;align-items:baseline;gap:10px"><span style="font-size:44px;font-weight:bold;line-height:1">${d.speed}</span><span style="color:#9aa">km/h</span>`+
               `<span style="font-size:34px;font-weight:bold">${d.gear<=0?'N':d.gear}</span><span style="color:#9aa">${d.rpm}rpm</span></div>`+
               `<div style="height:7px;background:rgba(255,255,255,.22);border-radius:3px;margin-top:6px"><div style="height:7px;width:${rf}%;background:${d.rev_warn>0&&d.rpm>=d.rev_warn?'#f44':'#fc0'};border-radius:3px"></div></div>`,300)+
             grp('PEDALS / STEER',`<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:12px"><span style="width:32px">THR</span><span style="flex:1;height:10px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden"><i style="display:block;height:100%;width:${d.thr_out}%;background:#4c4"></i></span><span style="width:36px;text-align:right;color:#fff">${d.thr_out}%</span></div>`+
