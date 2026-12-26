@@ -467,9 +467,9 @@ class CourseStore:
                 # Never store a diff that does not rebuild
                 # the learned layout; fall back to full.
                 if (abs(trail_length(recon) - trail_length(trail))
-                        > 0.1 * trail_length(trail)
-                        or frac_on(trail, recon, th=25) < 0.95
-                        or frac_on(recon, trail, th=25) < 0.95):
+                        > 0.05 * trail_length(trail)
+                        or frac_on(trail, recon, th=8) < 0.99
+                        or frac_on(recon, trail, th=8) < 0.99):
                     segments = None
         if segments:
             entry["base"] = best[1]["key"]
