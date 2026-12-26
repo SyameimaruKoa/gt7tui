@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 import os
 import tempfile
@@ -35,6 +36,39 @@ class CloseLoopTest(unittest.TestCase):
     def test_open_trail_unchanged(self):
         pts = [(i * 20.0, 0.0) for i in range(50)]
         self.assertEqual(overlay._close_loop(pts), pts)
+
+
+class SaveCourseGuardTest(unittest.TestCase):
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.old = (overlay._COURSE_FILE, overlay._SAVED)
+        overlay._COURSE_FILE = os.path.join(self.td.name, "c.json")
+        overlay._SAVED = []
+
+    def tearDown(self):
+        overlay._COURSE_FILE, overlay._SAVED = self.old
+        self.td.cleanup()
+
+    def saved(self):
+        with open(overlay._COURSE_FILE, encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_open_trail_saved_as_partial_not_complete(self):
+        pts = [(i * 20.0, 0.0) for i in range(80)]
+        overlay._save_course(pts, None, partial=False)
+        self.assertTrue(self.saved()[0]["partial"])
+
+    def test_partial_never_downgrades_complete(self):
+        circle = [(500 * math.cos(a), 500 * math.sin(a))
+                  for a in [i * 0.05 for i in range(126)]]
+        overlay._save_course(circle, None, partial=False)
+        denser_partial = [(500 * math.cos(a), 500 * math.sin(a))
+                          for a in [i * 0.02 for i in range(200)]]
+        overlay._save_course(denser_partial, None, partial=True)
+        entries = self.saved()
+        self.assertEqual(len(entries), 1)
+        self.assertFalse(entries[0]["partial"])
+        self.assertEqual(len(entries[0]["trail"]), len(circle))
 
 
 class CaptureTailTest(unittest.TestCase):

@@ -83,6 +83,12 @@ def _save_course(trail, cal, partial=False):
         trail = _close_loop(trail)
     if len(trail) < 30:
         return
+    if not partial and math.hypot(trail[-1][0] - trail[0][0],
+                                   trail[-1][1] - trail[0][1]) > 60:
+        # Does not actually close: a partial lap must never be
+        # saved as a complete course. Genuine completes close
+        # within one point spacing (measured up to 42 m).
+        partial = True
     xs = [q[0] for q in trail]; zs = [q[1] for q in trail]
     cal = (min(xs), max(xs), min(zs), max(zs))
     # No course ID in telemetry: identify a course by its trail
@@ -104,7 +110,13 @@ def _save_course(trail, cal, partial=False):
                 or _frac_on(trail, ct, th=25) > 0.9):
             if merged is None:
                 merged = c
-                if len(trail) >= len(c["trail"]) or not partial:
+                # A partial never overwrites/downgrades a
+                # complete entry; a complete supersedes a
+                # partial; otherwise keep the longer trail.
+                if ((c.get("partial") and not partial)
+                        or (len(trail) >= len(c["trail"])
+                            and not (partial
+                                     and not c.get("partial")))):
                     c["trail"] = [list(q) for q in trail]
                     c["cal"] = list(cal)
                     c["key"] = key
