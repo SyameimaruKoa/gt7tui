@@ -435,6 +435,12 @@ class CourseStore:
         trail = close_loop(list(trail))
         if len(trail) < 30:
             return None
+        if max((_dist(a, b) for a, b in zip(trail, trail[1:])),
+               default=0) > 300:
+            # A jump no packet loss explains: stitched
+            # together, not one layout.
+            self.pending_partial = trail
+            return None
         if _dist(trail[-1], trail[0]) > 60:
             # Does not actually close: never a complete course.
             self.pending_partial = trail
