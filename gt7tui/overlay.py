@@ -75,8 +75,10 @@ def overlay_data(snap) -> dict:
             or frame.oil_pressure_bar > 2.0)),
         "motors": [round(v, 2) for v in (frame.motor_outputs or (0, 0, 0, 0))],
         "tyres": tyres,
-        "g_lat": round(-snap.g_lateral, 2),
-        "g_long": round(-snap.g_longitudinal, 2),
+        "g_lat": round(-frame.sway / 15.4, 2) if frame.sway is not None
+                 else round(-snap.g_lateral, 2),
+        "g_long": round(-frame.surge / 10.4, 2) if frame.surge is not None
+                  else round(-snap.g_longitudinal, 2),
         "beta": round(beta, 1),
         "pitch": round(pitch, 1),
         "roll": round(roll, 1),
