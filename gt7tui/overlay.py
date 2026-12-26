@@ -395,21 +395,36 @@ def _map_candidates(frame):
 
 
 def _map_fields(frame):
-    # Map math at most twice a second: running it on every
-    # 100 ms poll saturated the server and froze the HUD.
-    global _MAP_CACHE, _MAP_CACHE_T
-    now = time.time()
-    if _MAP_CACHE is not None and now - _MAP_CACHE_T < 1.0:
+    # Read-only: trail state is advanced by the background
+    # sampler thread, never by a /data poll. Poll-driven
+    # mutation made the map reset/disappear with poll timing
+    # and put seconds of trail math on the request path.
+    if _MAP_CACHE is not None:
         return _MAP_CACHE
-    _MAP_CACHE_T = now
-    cal = _map_cal(frame)
-    _MAP_CACHE = {
-        "map_cal": cal,
-        "map_frozen": _CAL is not None,
-        "map_trail": _TRAIL[::max(1, len(_TRAIL) // 400)],
-        "map_candidates": _map_candidates(frame),
-    }
-    return _MAP_CACHE
+    return {"map_cal": None, "map_frozen": False,
+            "map_trail": [], "map_candidates": []}
+
+
+def _map_sampler(store):
+    global _MAP_CACHE
+    while True:
+        time.sleep(0.5)
+        try:
+            snap = store.snapshot()
+            frame = snap.frame
+            if frame is None:
+                continue
+            if time.time() - snap.last_packet_time > 5.0:
+                continue
+            cal = _map_cal(frame)
+            _MAP_CACHE = {
+                "map_cal": cal,
+                "map_frozen": _CAL is not None,
+                "map_trail": list(_TRAIL[::max(1, len(_TRAIL) // 400)]),
+                "map_candidates": _map_candidates(frame),
+            }
+        except Exception:
+            pass
 
 
 def overlay_data(snap) -> dict:
@@ -713,7 +728,9 @@ _PAGES = {
         function updateMapDot(d){
           const cv=$('demo-map');if(!cv)return;
           const md=$('w-mapdot');if(md)md.style.display='none';
-          if(!d.auto||!d.map_trail||d.map_trail.length<30){cv.style.display='none';return;}
+          if(!d.auto){cv.style.display='none';window._mapShown=false;return;}
+          if(!d.map_trail||d.map_trail.length<30){if(!window._mapShown)cv.style.display='none';return;}
+          window._mapShown=true;
           cv.style.display='block';
           const tr=d.map_trail.filter(q=>q);
           let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
@@ -953,4 +970,6 @@ def start_overlay(store, port: int) -> ThreadingHTTPServer:
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=_map_sampler, args=(store,),
+                     daemon=True).start()
     return server
