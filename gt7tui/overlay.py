@@ -62,6 +62,7 @@ def overlay_data(snap) -> dict:
         }
     return {
         "waiting": False,
+        "pit": bool(snap.in_pit),
         "stale": age > 2.5,
         "car_id": frame.car_id,
         "speed": round(frame.speed_kph),
@@ -215,7 +216,7 @@ _PAGES = {
         """<div class="live" id="w-delta" style="position:fixed;left:50%;top:14.5%;
             transform:translateX(-50%);font-size:28px;background:rgba(10,10,12,.55);padding:2px 14px;border-radius:6px;background:rgba(10,10,12,.45);border-radius:8px;padding:2px 16px;
             text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="panel live" style="position:fixed;left:16px;top:648px;width:300px;
+        <div class="panel live" id="left-panel" style="position:fixed;left:16px;top:648px;width:300px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">TYRES</div>
           <div id="tyres" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"></div>
@@ -224,6 +225,10 @@ _PAGES = {
           <div class="bar" style="margin:2px 0 4px"><i id="elec-bar"></i><span style="position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;background:rgba(255,255,255,.55)"></span></div>
           <div id="elec"></div>
           <div id="pow"></div>
+        </div>
+        <div class="panel" id="pit-panel" style="display:none;position:fixed;left:16px;top:500px;width:300px;
+            font-size:15px;line-height:1.35;box-sizing:border-box">
+          <div class="sec">PIT</div><div id="pit"></div>
         </div>
         <div class="panel live" id="right-panel" style="position:fixed;right:16px;bottom:52px;width:300px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
@@ -244,12 +249,31 @@ _PAGES = {
           <div id="stats"></div>
         </div>""",
         """const view=new URLSearchParams(location.search).get('view')||'bumper';
-        if(view==='chase'||view==='bonnet'||view==='cockpit')
+        if(view==='chase'||view==='bonnet')
           document.getElementById('right-panel').style.bottom='270px';
+        if(view==='cockpit'){
+          document.getElementById('right-panel').style.display='none';
+          document.getElementById('left-panel').style.top='560px';
+        }
         function row(k,v){return `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`}
         const tempHist={};function tempArrow(k,t){const h=tempHist[k]||(tempHist[k]=[]);const now=Date.now();h.push([now,t]);while(h.length&&now-h[0][0]>10000)h.shift();const d=t-h[0][1];return d>=2?' <span style="color:#f84">▲</span>':d<=-2?' <span style="color:#48f">▼</span>':''}
         function tempColor(t){return t<60?'#48f':t<90?'#4c4':t<110?'#fc0':'#f44'}
         function render(d){
+          const pit=!!d.pit;
+          document.getElementById('pit-panel').style.display=pit?'block':'none';
+          if(pit){
+            document.getElementById('left-panel').style.display='none';
+            document.getElementById('right-panel').style.display='none';
+            $('w-delta').style.display='none';
+            $('pit').innerHTML=
+              ['FL','FR','RL','RR'].map(k=>row(k+' tyre',`<b style="color:${tempColor(d.tyres[k].temp)}">${d.tyres[k].temp}°C</b>`)).join('')+
+              row('Fuel',`${d.fuel}/${d.fuel_cap}L`)+
+              (d.fuel_per_lap>0?row('Per lap / left',`${d.fuel_per_lap}L / ~${d.laps_left}`):'')+
+              row('ENG',`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ON':'OFF'}</span>`);
+            return;
+          }
+          document.getElementById('left-panel').style.display='block';
+          if(view!=='cockpit')document.getElementById('right-panel').style.display='block';
           $('w-delta').innerHTML=(d.delta===null||Math.abs(d.delta)>30)?'':deltaHTML(d);$('w-delta').style.display=d.delta===null?'none':'block';
           $('tyres').innerHTML=['FL','FR','RL','RR'].map(k=>{
             const t=d.tyres[k];

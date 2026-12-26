@@ -77,6 +77,9 @@ class RuntimeState:
     _prev_pos: tuple | None = None
     _prev_fuel: float = -1.0
     _lap_start_vel_time: float = 0.0
+    in_pit: bool = False
+    _stopped_since: float = 0.0
+    _pit_fuel_start: float = -1.0
 
 
 class StateStore:
@@ -168,6 +171,19 @@ class StateStore:
                             hist = sorted(st.fuel_lap_history)
                             st.fuel_per_lap = hist[len(hist) // 2]
                     st.fuel_lap_start = frame.fuel_or_charge
+            # Pit detection: stopped for >3s after having raced, or
+            # fuel rising while stopped. Start grid: lap<=1 and no
+            # racing time yet, so not pit.
+            if frame.speed_kph < 1.0 and st.racing_time_s > 30.0:
+                if st._stopped_since == 0.0:
+                    st._stopped_since = mono
+                    st._pit_fuel_start = frame.fuel_or_charge
+                fuel_rising = frame.fuel_or_charge > st._pit_fuel_start + 0.5
+                if mono - st._stopped_since > 3.0 or fuel_rising:
+                    st.in_pit = True
+            elif frame.speed_kph > 20.0:
+                st.in_pit = False
+                st._stopped_since = 0.0
             # Drivetrain layout statistics (on-demand AWD detection)
             lay = drivetrain_layout(frame)
             st.layout_counts[lay] = st.layout_counts.get(lay, 0) + 1
@@ -392,6 +408,7 @@ class StateStore:
                 lap_arc_m=st.lap_arc_m,
                 lap_delta_s=st.lap_delta_s,
                 fuel_rate_l_min=st.fuel_rate_l_min,
+                in_pit=st.in_pit,
                 tcs_time_s=st.tcs_time_s,
                 asm_time_s=st.asm_time_s,
                 tcs_count=st.tcs_count,
