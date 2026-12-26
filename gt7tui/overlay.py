@@ -43,13 +43,16 @@ def _load_courses():
 def _save_course(trail, cal, partial=False):
     # No course ID in telemetry: identify a course by its trail
     # bbox dimensions + lap length, accumulate across sessions.
+    pts = [q for q in trail if q]
     length = sum(math.hypot(b[0] - a[0], b[1] - a[1])
-                 for a, b in zip(trail, trail[1:]))
+                 for a, b in zip(pts, pts[1:])
+                 if math.hypot(b[0] - a[0], b[1] - a[1]) <= 80)
     key = [round(cal[1] - cal[0]), round(cal[3] - cal[2]), round(length)]
     courses = _load_courses()
     for c in courses:
         overlap = any(math.hypot(q[0] - r[0], q[1] - r[1]) < 25
-                      for q in trail[::20] for r in c["trail"][::20])
+                      for q in pts[::20]
+                      for r in [t for t in c["trail"] if t][::20])
         if overlap or all(abs(a - b) < 60 for a, b in zip(c["key"], key)):
             if len(trail) >= len(c["trail"]) or not partial:
                 c["trail"] = [list(q) for q in trail]
@@ -71,7 +74,8 @@ def _match_saved(x, z):
     for c in _load_courses():
         cal = c["cal"]
         if cal[0] <= x <= cal[1] and cal[2] <= z <= cal[3]:
-            if any(math.hypot(x - q[0], z - q[1]) < 25 for q in c["trail"]):
+            if any(math.hypot(x - q[0], z - q[1]) < 25
+                   for q in c["trail"] if q):
                 return c
     return None
 
@@ -82,10 +86,11 @@ def _map_cal(frame):
     # needs (that was why the dot never settled).
     global _CAL, _CAL_CAR, _CAND, _CAND_HITS
     x, z = frame.position_xyz.x, frame.position_xyz.z
-    if _CAL_CAR != frame.car_id or (_TRAIL and _CAL is None and math.hypot(
-            x - _TRAIL[-1][0], z - _TRAIL[-1][1]) > 500):
-        if _CAL is None and len(_TRAIL) > 40:
-            xs = [q[0] for q in _TRAIL]; zs = [q[1] for q in _TRAIL]
+    pts = [q for q in _TRAIL if q]
+    if _CAL_CAR != frame.car_id or (pts and _CAL is None and math.hypot(
+            x - pts[-1][0], z - pts[-1][1]) > 500):
+        if _CAL is None and len(pts) > 40:
+            xs = [q[0] for q in pts]; zs = [q[1] for q in pts]
             _save_course(_TRAIL, (min(xs), max(xs), min(zs), max(zs)),
                          partial=True)
         _TRAIL.clear()
@@ -97,8 +102,8 @@ def _map_cal(frame):
         # Frozen: keep the first lap only. But if the car is far
         # from every trail point, the frozen/saved course is the
         # wrong one (false match / early close): reset and relearn.
-        if _TRAIL and min(math.hypot(x - q[0], z - q[1])
-                          for q in _TRAIL) > 60:
+        if pts and min(math.hypot(x - q[0], z - q[1])
+                       for q in pts) > 60:
             _TRAIL.clear()
             _CAL = None
         else:
@@ -108,30 +113,44 @@ def _map_cal(frame):
         # the car stays on its trail at 3 points >150 m apart.
         # Until then the fresh trail below is what gets drawn.
         if min(math.hypot(x - q[0], z - q[1])
-               for q in _CAND["trail"]) > 25:
+               for q in _CAND["trail"] if q) > 25:
             _CAND = None
             _CAND_HITS = []
         elif all(math.hypot(x - a, z - b) > 150 for a, b in _CAND_HITS):
             _CAND_HITS.append((x, z))
             if len(_CAND_HITS) >= 3:
                 _TRAIL.clear()
-                _TRAIL.extend(tuple(q) for q in _CAND["trail"])
+                _TRAIL.extend(tuple(q) if q else None
+                              for q in _CAND["trail"])
                 partial = _CAND.get("partial", False)
                 _CAL = None if partial else tuple(_CAND["cal"])
                 _CAND = None
                 _CAND_HITS = []
                 if not partial:
                     return _CAL
-    if not _TRAIL or math.hypot(x - _TRAIL[-1][0], z - _TRAIL[-1][1]) > 10:
+    pts = [q for q in _TRAIL if q]
+    if not pts:
         _TRAIL.append((x, z))
-    if len(_TRAIL) > 40:
-        xs = [q[0] for q in _TRAIL]
-        zs = [q[1] for q in _TRAIL]
+    else:
+        jump = math.hypot(x - pts[-1][0], z - pts[-1][1])
+        if jump > 80:
+            # Teleport / demo restart / adopted partial trail ends
+            # elsewhere: break the segment instead of drawing a
+            # straight chord across the map.
+            _TRAIL.append(None)
+            _TRAIL.append((x, z))
+        elif jump > 10:
+            _TRAIL.append((x, z))
+    pts = [q for q in _TRAIL if q]
+    if len(pts) > 40:
+        xs = [q[0] for q in pts]
+        zs = [q[1] for q in pts]
         cal = (min(xs), max(xs), min(zs), max(zs))
         length = sum(math.hypot(b[0] - a[0], b[1] - a[1])
-                     for a, b in zip(_TRAIL, _TRAIL[1:]))
-        closed = (length > 3000 and len(_TRAIL) > 200 and any(
-            math.hypot(x - q[0], z - q[1]) < 40 for q in _TRAIL[:20]))
+                     for a, b in zip(pts, pts[1:])
+                     if math.hypot(b[0] - a[0], b[1] - a[1]) <= 80)
+        closed = (length > 3000 and len(pts) > 200 and any(
+            math.hypot(x - q[0], z - q[1]) < 40 for q in pts[:20]))
         if closed:
             _CAL = cal
             _save_course(_TRAIL, cal)
@@ -383,8 +402,8 @@ _PAGES = {
             transform:translateX(-50%);font-size:28px;background:rgba(10,10,12,.55);padding:2px 14px;border-radius:6px;background:rgba(10,10,12,.45);border-radius:8px;padding:2px 16px;
             text-shadow:0 0 5px #000,0 0 5px #000"></div>
         <div class="live" id="w-mapdot" style="display:none;position:fixed;left:0;top:0;width:12px;height:12px;border-radius:50%;background:#e60012;border:2px solid #fff;transform:translate(-50%,-50%);z-index:5"></div>
-        <canvas class="live" id="demo-map" width="265" height="370" style="display:none;position:fixed;left:185px;top:300px;background:transparent"></canvas>
-        <div class="live" id="demo-extra" style="display:none;position:fixed;left:36px;top:690px;width:560px;box-sizing:border-box;background:rgba(10,10,12,.78);border-radius:8px;padding:12px 18px;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000"></div>
+        <canvas class="live" id="demo-map" width="400" height="520" style="display:none;position:fixed;left:36px;top:120px;background:rgba(10,10,12,.55);border-radius:12px"></canvas>
+        <div class="live" id="demo-extra" style="display:none;position:fixed;left:36px;top:656px;width:880px;box-sizing:border-box;background:rgba(10,10,12,.82);border-radius:8px;padding:12px 18px;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000"></div>
         <div class="live" id="demo-strip" style="display:none;position:fixed;left:16px;right:16px;top:950px;height:122px;box-sizing:border-box;background:rgba(10,10,12,.88);border-radius:8px;padding:6px 18px;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000"></div>
         <div class="panel live" id="left-panel" style="position:fixed;left:16px;top:648px;width:245px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
@@ -433,29 +452,28 @@ _PAGES = {
           const md=$('w-mapdot');if(md)md.style.display='none';
           if(!d.auto||!d.map_trail||d.map_trail.length<5){cv.style.display='none';return;}
           cv.style.display='block';
-          const tr=d.map_trail;
+          const tr=d.map_trail.filter(q=>q);
           let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
           for(const q of tr){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);z0=Math.min(z0,q[1]);z1=Math.max(z1,q[1]);}
-          const W=cv.width,H=cv.height,pad=8;
+          const W=cv.width,H=cv.height,pad=18;
           const sc=Math.min((W-pad*2)/Math.max(x1-x0,1),(H-pad*2)/Math.max(z1-z0,1));
           const ox=W/2-(x0+x1)/2*sc, oy=H/2-(z0+z1)/2*sc;
           const ctx=cv.getContext('2d');ctx.clearRect(0,0,W,H);
-          ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=3;ctx.lineJoin='round';
-          const P=tr.map(q=>[ox+q[0]*sc,oy+q[1]*sc]);
+          ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=4;ctx.lineJoin='round';ctx.lineCap='round';
+          ctx.shadowColor='rgba(0,0,0,.8)';ctx.shadowBlur=4;
           ctx.beginPath();
-          if(P.length>2){
-            let mx=(P[0][0]+P[P.length-1][0])/2,my=(P[0][1]+P[P.length-1][1])/2;
-            ctx.moveTo(d.map_frozen?mx:P[0][0],d.map_frozen?my:P[0][1]);
-            for(let i=0;i<P.length;i++){
-              const q=P[i],n=P[(i+1)%P.length];
-              if(!d.map_frozen&&i===P.length-1){ctx.lineTo(q[0],q[1]);break;}
-              ctx.quadraticCurveTo(q[0],q[1],(q[0]+n[0])/2,(q[1]+n[1])/2);
-            }
+          let prev=null;
+          for(const q of d.map_trail){
+            if(!q){prev=null;continue;}
+            const px=ox+q[0]*sc,py=oy+q[1]*sc;
+            if(!prev||Math.hypot(px-prev[0],py-prev[1])>70)ctx.moveTo(px,py);
+            else ctx.lineTo(px,py);
+            prev=[px,py];
           }
-          ctx.stroke();
+          ctx.stroke();ctx.shadowBlur=0;
           const px=ox+d.pos_x*sc,py=oy+d.pos_z*sc;
           ctx.fillStyle='#e60012';ctx.strokeStyle='#fff';ctx.lineWidth=2;
-          ctx.beginPath();ctx.arc(px,py,7,0,7);ctx.fill();ctx.stroke();
+          ctx.beginPath();ctx.arc(px,py,8,0,7);ctx.fill();ctx.stroke();
         }
         function renderDemo(d){
           updateMapDot(d);
@@ -468,26 +486,33 @@ _PAGES = {
           const grp=(t,inner,w)=>`<div style="width:${w}px;flex:none"><div style="color:#9aa;font-size:16px;letter-spacing:2px;margin-bottom:4px">${t}</div>${inner}</div>`;
           const tyres=['FL','FR','RL','RR'].map(k=>{const t=d.tyres[k];
             const slip=t.slip===null?1:Math.min(1.3,Math.max(0.7,t.slip));
-            return `<div style="width:112px"><span style="color:#9aa">${k}</span> <b style="color:${tempColor(t.temp)}">${t.temp}°C</b>`+
+            return `<div style="width:112px;font-size:18px"><span style="color:#9aa">${k}</span> <b style="color:${tempColor(t.temp)}">${t.temp}°C</b>`+
             `<div class="tbar"><i style="width:${(slip-0.7)/0.6*100}%;background:${t.lock||t.spin?'#f44':'#8cf'}"></i><span class="tick" style="left:50%"></span></div>`+
             `<span style="color:#9aa;font-size:15px">slip ${t.slip===null?'--':t.slip.toFixed(2)}${t.lock?' <b style="color:#f44">LOCK</b>':t.spin?' <b style="color:#fa0">SPIN</b>':''}</span></div>`}).join('');
           if(window._demoCar!==d.car_id){window._demoCar=d.car_id;window._eMove=false;window._eT=Date.now()}
           if(Math.abs(d.elec||0)>0.005||Math.abs(d.engine||0)>0.005||d.motors.some(v=>Math.abs(v)>0.005))window._eMove=true;
           const showElec=window._eMove||Date.now()-window._eT<15000;
-          const ex=document.getElementById('demo-extra');ex.style.display='block';
+          const ex=document.getElementById('demo-extra');ex.style.display='flex';ex.style.gap='28px';
           el.innerHTML=
             grp('SPEED',`<div style="display:flex;align-items:baseline;gap:10px"><span style="font-size:42px;font-weight:bold;line-height:1">${d.speed}</span><span style="color:#9aa">km/h</span>`+
               `<span style="font-size:32px;font-weight:bold">${d.gear<=0?'N':d.gear}</span><span style="color:#9aa">${d.rpm}rpm</span></div>`+
               `<div style="height:7px;background:rgba(255,255,255,.22);border-radius:3px;margin-top:6px"><div style="height:7px;width:${rf}%;background:${d.rev_warn>0&&d.rpm>=d.rev_warn?'#f44':'#fc0'};border-radius:3px"></div></div>`,270)+
             grp('PEDALS / STEER',`<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:15px"><span style="width:32px">THR</span><span style="flex:1;height:10px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden"><i style="display:block;height:100%;width:${d.thr_out}%;background:#4c4"></i></span><span style="width:36px;text-align:right;color:#fff">${d.thr_out}%</span></div>`+
               `<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:15px;margin-top:7px"><span style="width:32px">BRK</span><span style="flex:1;height:10px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden"><i style="display:block;height:100%;width:${d.brk_in}%;background:#f44"></i></span><span style="width:36px;text-align:right;color:#fff">${d.brk_in}%</span></div>`+
-              `<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:15px;margin-top:7px"><span style="width:32px">STR</span>${cbarHTML(d.steer_deg,180,'#8cf')}<span style="width:36px;text-align:right;color:#fff">${d.steer_deg}°</span></div>`,420);ex.innerHTML=
+              `<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:15px;margin-top:7px"><span style="width:32px">STR</span>${cbarHTML(d.steer_deg,180,'#8cf')}<span style="width:36px;text-align:right;color:#fff">${d.steer_deg}°</span></div>`,420)+
+            grp('DYNAMICS',`<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 28px;font-size:18px">`+
+              `<span><span style="color:#9aa">G</span> ${d.g_lat.toFixed(2)} / ${d.g_long.toFixed(2)}g</span>`+
+              `<span><span style="color:#9aa">Beta</span> <b style="color:${Math.abs(d.beta)>=10?'#f44':Math.abs(d.beta)>=5?'#fc0':'#fff'}">${d.beta.toFixed(1)}°</b></span>`+
+              `<span><span style="color:#9aa">Bank/Grade</span> ${d.bank.toFixed(1)}° / ${d.grade.toFixed(1)}°</span>`+
+              `<span><span style="color:#9aa">Yaw</span> ${d.yaw_dps}°/s</span>`+
+              `<span><span style="color:#9aa">Pitch/Roll</span> ${d.pitch.toFixed(1)}° / ${d.roll.toFixed(1)}°</span>`+
+              `<span><span style="color:#9aa">Ride</span> ${d.ride_mm}mm</span></div>`,560);ex.innerHTML=
             grp('TYRES',`<div style="display:flex;gap:14px">${tyres}</div>`,500)+
             (showElec?grp('ELECTRIC',`<div style="display:flex;align-items:center;gap:8px;font-size:16px"><span style="width:52px;color:#9aa">${d.elec>0.05?'ASSIST':d.elec<-0.05?'REGEN':'Elec'}</span>${cbarHTML(d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4')}<span style="width:40px;text-align:right">${Math.abs(d.elec||0).toFixed(2)}</span></div>`+
               (d.engine===null?'':`<div style="display:flex;align-items:center;gap:8px;font-size:16px;margin-top:8px"><span style="width:52px;color:#9aa">Engine</span>${cbarHTML(d.engine,1.5,d.engine>=0?'#fa4':'#48f')}<span style="width:40px;text-align:right">${d.engine.toFixed(2)}</span></div>`)+
               `<div style="margin-top:8px;font-size:16px">${d.is_ev?'':`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ENG ON':'ENG OFF'}</span> `}`+
               `<span style="color:#9aa">${d.motors.some(v=>Math.abs(v)>0.005)?d.motors.map((v,i)=>Math.abs(v)>0.005?`M${i} ${v>=0?'+':''}${v.toFixed(2)}`:'').filter(Boolean).join(' '):''}</span>`+
-              `<div style="color:#9aa;font-size:16px;margin-top:4px">${d.boost_kpa>-99?`Boost ${d.boost_kpa}kPa `:''}OilP ${d.oilp_bar}bar Clutch ${d.clutch_pct}%</div></div>`,500):'');
+              `<div style="color:#9aa;font-size:16px;margin-top:4px">${d.boost_kpa>-99?`Boost ${d.boost_kpa}kPa `:''}OilP ${d.oilp_bar}bar Clutch ${d.clutch_pct}%</div></div>`,320):'');
         }
         function render(d){
           const pit=!!d.pit;
