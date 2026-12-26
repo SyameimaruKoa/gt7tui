@@ -225,7 +225,7 @@ _PAGES = {
           <div id="elec"></div>
           <div id="pow"></div>
         </div>
-        <div class="panel live" style="position:fixed;right:336px;top:560px;width:300px;
+        <div class="panel live" id="right-panel" style="position:fixed;right:16px;bottom:52px;width:300px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">DYNAMICS</div>
           <div style="display:flex;gap:14px">
@@ -243,7 +243,10 @@ _PAGES = {
           <div class="stack" id="stack"></div>
           <div id="stats"></div>
         </div>""",
-        """function row(k,v){return `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`}
+        """const view=new URLSearchParams(location.search).get('view')||'bumper';
+        if(view==='chase'||view==='bonnet'||view==='cockpit')
+          document.getElementById('right-panel').style.bottom='270px';
+        function row(k,v){return `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`}
         const tempHist={};function tempArrow(k,t){const h=tempHist[k]||(tempHist[k]=[]);const now=Date.now();h.push([now,t]);while(h.length&&now-h[0][0]>10000)h.shift();const d=t-h[0][1];return d>=2?' <span style="color:#f84">▲</span>':d<=-2?' <span style="color:#48f">▼</span>':''}
         function tempColor(t){return t<60?'#48f':t<90?'#4c4':t<110?'#fc0':'#f44'}
         function render(d){
