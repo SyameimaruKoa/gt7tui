@@ -214,7 +214,7 @@ _PAGES = {
         """<div class="live" id="w-delta" style="position:fixed;left:50%;top:17.5%;
             transform:translateX(-50%);font-size:28px;
             text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="panel live" style="position:fixed;left:16px;top:630px;width:300px;
+        <div class="panel live" style="position:fixed;left:16px;top:648px;width:300px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">TYRES</div>
           <div id="tyres" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"></div>
