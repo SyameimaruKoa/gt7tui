@@ -524,17 +524,23 @@ class CourseStore:
         # While learning a variant (something was rejected),
         # require collected evidence before adopting anything:
         # a short seed near an overlapping course is not proof.
-        if self.rejected and len(self.trail) < 15:
+        if self.rejected and len(self.trail) < 30:
             return None
         for entry, trail in sorted(
                 self._candidates_at(x, z, y),
                 key=lambda et: -len(et[1])):
             # Do not adopt a layout the collected trail has
             # already deviated from: that is a variant being
-            # learned, not this layout.
-            if len(self.trail) >= 15 and any(
+            # learned, not this layout. Evidence is the whole
+            # collected trail past the seed (the seed can hold
+            # points from before the deviation was detected).
+            # A combined layout made of individual courses
+            # deviates from each of them somewhere, so none
+            # of them is adopted and learning continues.
+            if len(self.trail) >= 30 and any(
                     dist_to_trail(q[0], q[1], sparse(trail), q[2]) > 25
-                    for q in self.trail[-30:]):
+                    for q in self.trail[15::max(
+                        1, len(self.trail) // 60)]):
                 continue
             return self._adopt(entry, trail)
         return None

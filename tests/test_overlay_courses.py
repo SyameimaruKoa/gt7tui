@@ -294,6 +294,25 @@ class MisidentificationTest(unittest.TestCase):
                         store.trail, other))
 
 
+class CombinedLayoutTest(unittest.TestCase):
+    def test_individual_courses_not_adopted_on_combined(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "courses.json")
+            clock = FakeClock()
+            store = courses.CourseStore(path, clock=clock)
+            a = loop_points(span=2 * math.pi)
+            b = [(x + 650.0, z, y) for x, z, y in a]
+            store.save_complete(a)
+            store.save_complete(b)
+            # Collected trail already covers sections of both
+            # individual courses: neither may be adopted.
+            store.rejected = {tuple(store.courses[0]["key"])}
+            store.trail = a[::4] + b[::4]
+            x, z, y = b[0]
+            self.assertIsNone(store._try_adopt(x, z, y))
+            self.assertFalse(store.frozen)
+
+
 class OverlayServerTest(unittest.TestCase):
     def test_data_route_serves_json(self):
         import urllib.request
