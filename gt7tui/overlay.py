@@ -37,6 +37,11 @@ def _map_fields(frame):
             "map_trail": [], "map_candidates": []}
 
 
+def _is_auto(frame):
+    # Pre-race demo/auto-drive: no position (pos/total -1).
+    return frame.position < 0 and frame.speed_kph > 5
+
+
 def _map_sampler(store):
     global _MAP_CACHE
     while True:
@@ -47,6 +52,10 @@ def _map_sampler(store):
             if frame is None:
                 continue
             if time.time() - snap.last_packet_time > 5.0:
+                continue
+            # Course learning is demo-only: the user's own
+            # driving is never saved as course data.
+            if not _is_auto(frame):
                 continue
             cal = _COURSES.update(frame)
             cands = _COURSES.candidates(frame.position_xyz.x,
@@ -134,7 +143,7 @@ def overlay_data(snap) -> dict:
         # Pre-race demo/auto-drive: no position (pos/total -1)
         # while moving; lap keeps counting. Menu is lap -1
         # with flags 0 (waiting).
-        "auto": bool(frame.position < 0 and frame.speed_kph > 5),
+        "auto": bool(_is_auto(frame)),
         "stale": age > 2.5,
         "car_id": frame.car_id,
         "speed": round(frame.speed_kph),
