@@ -11,10 +11,10 @@ from gt7tui import courses, overlay
 from gt7tui.core.capture import CaptureReader, CaptureWriter
 
 
-def frame(x, z, car=1):
+def frame(x, z, car=1, y=0.0):
     return SimpleNamespace(
         car_id=car,
-        position_xyz=SimpleNamespace(x=x, z=z))
+        position_xyz=SimpleNamespace(x=x, z=z, y=y))
 
 
 def loop_points(variant=False, start=0.7, span=2 * math.pi + 0.9):
@@ -204,6 +204,38 @@ class TransitionTest(unittest.TestCase):
         self.assertNotIn(rotated[0],
                          [(0.0, 0.0), (380.0, 0.0),
                           (380.0, 380.0), (0.0, 380.0)])
+
+
+class GradeSeparationTest(unittest.TestCase):
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.td.name, "courses.json")
+        self.clock = FakeClock()
+        self.store = courses.CourseStore(self.path, clock=self.clock)
+
+    def tearDown(self):
+        self.td.cleanup()
+
+    def test_same_xz_different_elevation_is_distinct(self):
+        lower = [(x, z, 0.0) for x, z in loop_points(span=2 * math.pi)]
+        upper = [(x, z, 60.0) for x, z in loop_points(span=2 * math.pi)]
+        self.assertFalse(courses.same_trail(lower, upper))
+        self.store.save_complete(lower)
+        self.store.save_complete(upper)
+        with open(self.path, encoding="utf-8") as f:
+            entries = json.load(f)
+        self.assertEqual(len(entries), 2)
+        # Elevation is stored, not flattened away.
+        self.assertEqual(len(entries[0]["trail"][0]), 3)
+        self.assertEqual(entries[1]["key"][3], 0)
+        # Driving the upper deck deviates from the lower
+        # and adopts the upper layout instead.
+        self.store._adopt(entries[0], self.store.reconstruct(entries[0]))
+        for x, z in loop_points(span=1.0):
+            self.clock.t += 0.2
+            self.store.update(frame(x, z, y=60.0))
+        self.assertTrue(self.store.frozen)
+        self.assertEqual(self.store.trail[0][2], 60.0)
 
 
 class OverlayServerTest(unittest.TestCase):

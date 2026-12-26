@@ -25,7 +25,11 @@ MATCH_M = 40.0
 
 
 def _dist(a, b):
-    return math.hypot(a[0] - b[0], a[1] - b[1])
+    # Points are (x, z) for legacy entries, (x, z, y) with
+    # elevation. Grade-separated crossings share x/z but
+    # differ in y, so distance is 3D when both sides have it.
+    dy = a[2] - b[2] if len(a) > 2 and len(b) > 2 else 0.0
+    return math.hypot(a[0] - b[0], a[1] - b[1], dy)
 
 
 def clean_trail(trail):
@@ -37,7 +41,7 @@ def clean_trail(trail):
                 segs.append(cur)
             cur = []
         if q:
-            cur.append((float(q[0]), float(q[1])))
+            cur.append(tuple(float(v) for v in q[:3]))
     if cur:
         segs.append(cur)
     if not segs:
@@ -46,17 +50,22 @@ def clean_trail(trail):
         _dist(b, a) for a, b in zip(sg, sg[1:])))
 
 
-def dist_to_trail(x, z, trail):
+def dist_to_trail(x, z, trail, y=None):
     best = 1e18
     pts = [q for q in trail if q]
     for a, b in zip(pts, pts[1:]):
         dx, dz = b[0] - a[0], b[1] - a[1]
-        t = 0.0 if dx == dz == 0 else max(0.0, min(1.0,
-            ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)))
-        best = min(best, math.hypot(x - (a[0] + t * dx),
-                                    z - (a[1] + t * dz)))
+        use_y = y is not None and len(a) > 2 and len(b) > 2
+        dy = b[2] - a[2] if use_y else 0.0
+        denom = dx * dx + dz * dz + dy * dy
+        t = 0.0 if denom == 0 else max(0.0, min(1.0,
+            ((x - a[0]) * dx + (z - a[1]) * dz
+             + ((y - a[2]) * dy if use_y else 0.0)) / denom))
+        best = min(best, math.hypot(
+            x - (a[0] + t * dx), z - (a[1] + t * dz),
+            (y - (a[2] + t * dy)) if use_y else 0.0))
     if len(pts) == 1:
-        best = _dist((x, z), pts[0])
+        best = _dist((x, z, y) if y is not None else (x, z), pts[0])
     return best
 
 
@@ -75,14 +84,17 @@ def frac_on(trail, target, th=25.0):
     sample = pts[::max(1, len(pts) // 60)]
     sp = sparse(target)
     return (sum(1 for q in sample
-                if dist_to_trail(q[0], q[1], sp) < th)
+                if dist_to_trail(q[0], q[1], sp,
+                             q[2] if len(q) > 2 else None) < th)
             / len(sample))
 
 
 def bbox(trail):
     xs = [q[0] for q in trail]
     zs = [q[1] for q in trail]
-    return (min(xs), max(xs), min(zs), max(zs))
+    ys = [q[2] if len(q) > 2 else 0.0 for q in trail]
+    return (min(xs), max(xs), min(zs), max(zs),
+            min(ys), max(ys))
 
 
 def trail_length(trail):
@@ -93,7 +105,8 @@ def trail_length(trail):
 def course_key(trail):
     cal = bbox(trail)
     return [round(cal[1] - cal[0]), round(cal[3] - cal[2]),
-            round(trail_length(trail))]
+            round(trail_length(trail)),
+            round(cal[5] - cal[4])]
 
 
 def same_trail(a, b):
@@ -142,7 +155,9 @@ def make_diff(base, variant):
     if frac_on(variant, base, th=25) <= 0.7:
         return None
     sp = sparse(base)
-    off = [dist_to_trail(q[0], q[1], sp) > 20 for q in variant]
+    off = [dist_to_trail(q[0], q[1], sp,
+                         q[2] if len(q) > 2 else None) > 20
+           for q in variant]
     if not any(off):
         return []
     # Runs of off-base points, in variant order. A run may
@@ -245,6 +260,7 @@ class CourseStore:
         self.last_write = clock()
         self.pending_partial = None
         self.display_cal = None
+        self.adopted_entry = None
 
     # -- storage -------------------------------------------------
 
@@ -414,7 +430,7 @@ class CourseStore:
 
     # -- identification ------------------------------------------
 
-    def _candidates_at(self, x, z):
+    def _candidates_at(self, x, z, y=None):
         found = []
         for c in self._complete_entries():
             if self._entry_id(c) in self.rejected:
@@ -426,7 +442,7 @@ class CourseStore:
             if not (cal[0] - MATCH_M <= x <= cal[1] + MATCH_M
                     and cal[2] - MATCH_M <= z <= cal[3] + MATCH_M):
                 continue
-            if dist_to_trail(x, z, sparse(trail)) < MATCH_M:
+            if dist_to_trail(x, z, sparse(trail), y) < MATCH_M:
                 found.append((cal[1] - cal[0], cal[3] - cal[2],
                               c, trail))
         if not found:
@@ -439,18 +455,19 @@ class CourseStore:
                 if abs(w - w0) < 0.25 * w0
                 and abs(h - h0) < 0.25 * h0]
 
-    def candidates(self, x, z):
+    def candidates(self, x, z, y=None):
         now = self.clock()
         if now - self.cand_t < 1.0:
             return self.cand_list
         self.cand_t = now
         self.cand_list = [
             t[::max(1, len(t) // 400)]
-            for _c, t in self._candidates_at(x, z)]
+            for _c, t in self._candidates_at(x, z, y)]
         return self.cand_list
 
     def _adopt(self, entry, trail):
-        self.trail = rotate_loop(trail)
+        self.trail = list(trail)
+        self.adopted_entry = entry
         self.cal = bbox(self.trail)
         self.display_cal = self.cal
         self.dev_count = 0
@@ -459,21 +476,22 @@ class CourseStore:
         self.rejected.clear()
         return self.cal
 
-    def _try_adopt(self, x, z):
+    def _try_adopt(self, x, z, y=None):
         for entry, trail in sorted(
-                self._candidates_at(x, z),
+                self._candidates_at(x, z, y),
                 key=lambda et: -len(et[1])):
             # Do not adopt a layout the collected trail has
             # already deviated from: that is a variant being
             # learned, not this layout.
             if len(self.trail) >= 15 and any(
-                    dist_to_trail(q[0], q[1], sparse(trail)) > 25
+                    dist_to_trail(q[0], q[1], sparse(trail),
+                                  q[2] if len(q) > 2 else None) > 25
                     for q in self.trail[::max(1, len(self.trail) // 30)]):
                 continue
             return self._adopt(entry, trail)
         return None
 
-    def _try_resume_partial(self, x, z):
+    def _try_resume_partial(self, x, z, y=None):
         best = None
         for c in self.courses:
             if not c.get("partial"):
@@ -482,8 +500,8 @@ class CourseStore:
             if len(ct) < 30:
                 continue
             k = min(range(len(ct)),
-                    key=lambda i: _dist(ct[i], (x, z)))
-            if _dist(ct[k], (x, z)) < 25:
+                    key=lambda i: _dist(ct[i], (x, z, y) if y is not None else (x, z)))
+            if _dist(ct[k], (x, z, y) if y is not None else (x, z)) < 25:
                 if best is None or len(ct) > len(best[0]):
                     best = (ct, k)
         if best is None:
@@ -498,6 +516,7 @@ class CourseStore:
 
     def update(self, frame):
         x, z = frame.position_xyz.x, frame.position_xyz.z
+        y = frame.position_xyz.y
         if self.car_id != frame.car_id:
             self.car_id = frame.car_id
             self.cal = None
@@ -505,12 +524,12 @@ class CourseStore:
             self.dev_count = 0
             self.rejected.clear()
             self.recent = []
-        self.recent.append((x, z))
+        self.recent.append((x, z, y))
         self.recent = self.recent[-12:]
         self._maybe_write_periodic()
 
         if self.cal is not None:
-            if self.trail and dist_to_trail(x, z, self.trail) > DEVIATION_M:
+            if self.trail and dist_to_trail(x, z, self.trail, y) > DEVIATION_M:
                 self.dev_count += 1
                 if self.dev_count >= DEVIATION_HITS:
                     # Sustained deviation: wrong layout. Reject
@@ -521,6 +540,7 @@ class CourseStore:
                                       self.reconstruct(c)):
                             self.rejected.add(self._entry_id(c))
                     self.cal = None
+                    self.adopted_entry = None
                     # Seed learning with the recent path so
                     # the map switches to LEARNING at once
                     # instead of freezing on the old layout
@@ -536,33 +556,34 @@ class CourseStore:
                     return self.cal
             else:
                 self.dev_count = 0
+                self._enrich_elevation(x, z, y)
                 return self.cal
 
         # Collecting: adopt a saved complete layout if on one.
         now = self.clock()
         if now - self.match_t > 1.0:
             self.match_t = now
-            adopted = self._try_adopt(x, z)
+            adopted = self._try_adopt(x, z, y)
             if adopted is not None:
                 return adopted
             if not self.trail:
-                self._try_resume_partial(x, z)
+                self._try_resume_partial(x, z, y)
 
         if not self.trail:
-            self.trail = [(x, z)]
+            self.trail = [(x, z, y)]
             return self.display_cal
-        jump = _dist((x, z), self.trail[-1])
+        jump = _dist((x, z, y), self.trail[-1])
         if jump > TELEPORT_M:
             # Teleport / course change: start over. The RAM
             # partial is kept for the next periodic save.
             if len(self.trail) >= 30:
                 self.pending_partial = list(self.trail)
-            self.trail = [(x, z)]
+            self.trail = [(x, z, y)]
             self.rejected.clear()
             self.display_cal = None
             return None
         if jump > POINT_SPACING_M:
-            self.trail.append((x, z))
+            self.trail.append((x, z, y))
             self.pending_partial = list(self.trail)
         # Display scale: keep the previous layout's bbox
         # while learning, growing it only as the new trail
@@ -571,8 +592,8 @@ class CourseStore:
         cal = bbox(self.trail)
         if self.display_cal is not None:
             d = self.display_cal
-            cal = (min(d[0], cal[0]), max(d[1], cal[1]),
-                   min(d[2], cal[2]), max(d[3], cal[3]))
+            cal = tuple(min(d[i], cal[i]) if i % 2 == 0
+                        else max(d[i], cal[i]) for i in range(6))
         self.display_cal = cal
         if len(self.trail) <= 60:
             return cal
@@ -580,14 +601,14 @@ class CourseStore:
         w, h = cal[1] - cal[0], cal[3] - cal[2]
         length = trail_length(self.trail)
         head = self.trail[:max(3, len(self.trail) // 10)]
-        dists = [_dist((x, z), q) for q in head]
+        dists = [_dist((x, z, y), q) for q in head]
         hi = min(range(len(dists)), key=lambda i: dists[i])
         # Arc length must cover the bbox: a round course has
         # length ~1.57*(w+h), so 1.8*(w+h) never closes it.
         if length > 2.2 * max(w, h) and dists[hi] < 30:
             trimmed = self.trail[hi:]
-            if _dist((x, z), trimmed[-1]) > 1:
-                trimmed.append((x, z))
+            if _dist((x, z, y), trimmed[-1]) > 1:
+                trimmed.append((x, z, y))
             entry = self.save_complete(trimmed)
             if entry is not None:
                 self.pending_partial = None
@@ -603,5 +624,45 @@ class CourseStore:
         return self.cal is not None
 
     def display_trail(self):
-        step = max(1, len(self.trail) // 400)
-        return list(self.trail[::step])
+        trail = rotate_loop(self.trail) if self.frozen else self.trail
+        step = max(1, len(trail) // 400)
+        return list(trail[::step])
+
+    def _enrich_elevation(self, x, z, y):
+        """Fill in elevation on a legacy 2D adopted trail.
+
+        Driving a saved layout gradually upgrades its stored
+        points to 3D; writes stay on the periodic save.
+        """
+        entry = self.adopted_entry
+        if entry is None or not self.trail:
+            return
+        i = min(range(len(self.trail)),
+                key=lambda k: _dist((x, z), self.trail[k][:2]))
+        if _dist((x, z), self.trail[i][:2]) > 25:
+            return
+        q = self.trail[i]
+        if len(q) > 2 and abs(q[2] - y) < 1:
+            return
+        self.trail[i] = (q[0], q[1], y)
+        if entry.get("trail") and i < len(entry["trail"]):
+            entry["trail"][i] = [q[0], q[1], y]
+            self._recon.pop(id(entry), None)
+            self.dirty = True
+        elif entry.get("diff") is not None:
+            # Map reconstruction index into diff segments.
+            pos = 0
+            for seg in sorted(entry["diff"],
+                              key=lambda s: s["start"]):
+                shared = seg["start"] - pos
+                if i < shared:
+                    return
+                i -= shared
+                if i < len(seg["trail"]):
+                    p = seg["trail"][i]
+                    seg["trail"][i] = [p[0], p[1], y]
+                    self._recon.pop(id(entry), None)
+                    self.dirty = True
+                    return
+                i -= len(seg["trail"])
+                pos = seg["end"]

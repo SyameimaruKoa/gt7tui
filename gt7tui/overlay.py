@@ -50,7 +50,8 @@ def _map_sampler(store):
                 continue
             cal = _COURSES.update(frame)
             cands = _COURSES.candidates(frame.position_xyz.x,
-                                        frame.position_xyz.z)
+                                        frame.position_xyz.z,
+                                        frame.position_xyz.y)
             trail = _COURSES.display_trail()
             # Exactly one candidate: unambiguous, show it at
             # once. Several: ambiguous, show all as candidates
@@ -142,6 +143,7 @@ def overlay_data(snap) -> dict:
         "pos": frame.position,
         "pos_x": round(frame.position_xyz.x,1),
         "pos_z": round(frame.position_xyz.z,1),
+        "pos_y": round(frame.position_xyz.y,1),
         **_map_fields(frame),
         "total_pos": frame.total_positions,
         "total_laps": frame.total_laps,
@@ -372,47 +374,66 @@ _PAGES = {
           if(!d.map_trail||d.map_trail.length<2){if(!window._mapShown)cv.style.display='none';else{const c0=cv.getContext('2d');c0.clearRect(0,0,cv.width,cv.height);}return;}
           window._mapShown=true;
           cv.style.display='block';
-          const tr=d.map_trail.filter(q=>q);
-          let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
-          if(d.map_cal){[x0,x1,z0,z1]=d.map_cal;}
-          else for(const q of tr){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);z0=Math.min(z0,q[1]);z1=Math.max(z1,q[1]);}
-          for(const cand of (d.map_candidates||[]))for(const q of cand){if(q){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);z0=Math.min(z0,q[1]);z1=Math.max(z1,q[1]);}}
-          const W=cv.width,H=cv.height,pad=18;
+          // Pseudo-3D: rotate the ground plane and lift by
+          // elevation (exaggerated), so grade-separated
+          // crossings and climbs read at a glance. This is
+          // deliberately unlike the flat in-game map.
+          const cal=d.map_cal||[0,1,0,1,0,0];
+          const y0=cal[4]||0,y1=cal[5]||0;
+          const A=-0.62,ca=Math.cos(A),sa=Math.sin(A);
+          const raw=q=>{
+            const x=q[0],z=q[1],y=(q.length>2?q[2]:y0);
+            return [x*ca-z*sa,(x*sa+z*ca)*0.55-(y-y0)*1.6];
+          };
+          const trails=[d.map_trail].concat(d.map_candidates||[]);
+          let x0=1e18,x1=-1e18,z0=1e18,z1=-1e18;
+          for(const tr of trails)for(const q of tr){if(!q)continue;
+            const p=raw(q);
+            x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);
+            z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1]);}
+          const W=cv.width,H=cv.height,pad=22;
           const sc=Math.min((W-pad*2)/Math.max(x1-x0,1),(H-pad*2)/Math.max(z1-z0,1));
           const ox=W/2-(x0+x1)/2*sc, oy=H/2-(z0+z1)/2*sc;
+          const proj=q=>{const p=raw(q);return [ox+p[0]*sc,oy+p[1]*sc];};
           const ctx=cv.getContext('2d');ctx.clearRect(0,0,W,H);
-          ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=4;ctx.lineJoin='round';ctx.lineCap='round';
-          ctx.shadowColor='rgba(0,0,0,.8)';ctx.shadowBlur=4;
+          ctx.lineJoin='round';ctx.lineCap='round';
+          const path=(tr,close)=>{
+            ctx.beginPath();let prev=null;
+            for(const q of tr){if(!q){prev=null;continue;}
+              const p=proj(q);
+              if(!prev||Math.hypot(p[0]-prev[0],p[1]-prev[1])>90)ctx.moveTo(p[0],p[1]);
+              else ctx.lineTo(p[0],p[1]);
+              prev=p;}
+            if(close)ctx.closePath();
+          };
+          // Ground shadow of the main trail.
+          ctx.strokeStyle='rgba(0,0,0,.35)';ctx.lineWidth=5;
+          path(d.map_trail.map(q=>q&&[q[0],q[1],y0]),d.map_frozen);
+          ctx.save();ctx.translate(0,7);ctx.stroke();ctx.restore();
           for(const cand of ((d.map_candidates||[]).length>=2?d.map_candidates:[])){
             ctx.strokeStyle='rgba(80,160,255,.85)';ctx.lineWidth=3;
-            ctx.beginPath();let cp=null;
-            for(const q of cand){
-              if(!q){cp=null;continue;}
-              const px=ox+q[0]*sc,py=oy+q[1]*sc;
-              if(!cp||Math.hypot(px-cp[0],py-cp[1])>70)ctx.moveTo(px,py);
-              else ctx.lineTo(px,py);
-              cp=[px,py];
-            }
-            ctx.closePath();
-            ctx.stroke();
+            path(cand,true);ctx.stroke();
           }
+          // Main trail, coloured by elevation.
           ctx.lineWidth=4;
-          ctx.strokeStyle='rgba(255,255,255,.95)';
-          ctx.beginPath();
-          let prev=null;
-          for(const q of d.map_trail){
-            if(!q){prev=null;continue;}
-            const px=ox+q[0]*sc,py=oy+q[1]*sc;
-            if(!prev||Math.hypot(px-prev[0],py-prev[1])>70)ctx.moveTo(px,py);
-            else ctx.lineTo(px,py);
-            prev=[px,py];
+          ctx.shadowColor='rgba(0,0,0,.8)';ctx.shadowBlur=4;
+          const tr=d.map_trail;
+          for(let i=0;i<tr.length;i++){
+            const a=tr[i],b=tr[(i+1)%tr.length];
+            if(!a||!b)continue;
+            if(i===tr.length-1&&!d.map_frozen)break;
+            const pa=proj(a),pb=proj(b);
+            if(Math.hypot(pa[0]-pb[0],pa[1]-pb[1])>90)continue;
+            const t=y1>y0?(((a.length>2?a[2]:y0)-y0)/(y1-y0)):0;
+            ctx.strokeStyle=`hsl(${215-185*t},95%,66%)`;
+            ctx.beginPath();ctx.moveTo(pa[0],pa[1]);
+            ctx.lineTo(pb[0],pb[1]);ctx.stroke();
           }
-          if(d.map_frozen)ctx.closePath();
-          ctx.stroke();
           ctx.shadowBlur=0;
-          const px=ox+d.pos_x*sc,py=oy+d.pos_z*sc;
+          const hasY=tr.some(q=>q&&q.length>2);
+          const p=proj([d.pos_x,d.pos_z,hasY?(d.pos_y||y0):y0]);
           ctx.fillStyle='#e60012';ctx.strokeStyle='#fff';ctx.lineWidth=2;
-          ctx.beginPath();ctx.arc(px,py,8,0,7);ctx.fill();ctx.stroke();
+          ctx.beginPath();ctx.arc(p[0],p[1],8,0,7);ctx.fill();ctx.stroke();
           ctx.font='bold 20px sans-serif';
           ctx.fillStyle=d.map_frozen?'#4f4':'#fc0';
           ctx.fillText(d.map_frozen?'COMPLETE':'LEARNING',14,28);
