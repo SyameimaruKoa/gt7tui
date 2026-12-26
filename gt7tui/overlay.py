@@ -230,11 +230,11 @@ _PAGES = {
             font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">PIT</div><div id="pit"></div>
         </div>
-        <div class="panel live" id="right-panel" style="position:fixed;left:332px;top:648px;width:260px;
+        <div class="panel live" id="right-panel" style="position:fixed;right:16px;top:688px;width:300px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">DYNAMICS</div>
           <div style="display:flex;gap:14px">
-            <div style="position:relative;width:96px;height:96px;flex:none;
+            <div style="position:relative;width:64px;height:64px;flex:none;
                  border:1px solid rgba(255,255,255,.25);border-radius:50%">
               <div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.2)"></div>
               <div style="position:absolute;top:50%;left:0;right:0;height:1px;background:rgba(255,255,255,.2)"></div>
@@ -296,8 +296,7 @@ _PAGES = {
             row('Beta',`<span style="color:${Math.abs(d.beta)>=10?'#f44':Math.abs(d.beta)>=5?'#fc0':'#fff'}">${d.beta.toFixed(1)}°</span>`)+
             `<div class="tbar" style="margin:1px 0 3px"><i style="position:absolute;top:0;bottom:0;left:${d.beta>=0?50:50+Math.max(-15,d.beta)/15*50}%;width:${Math.abs(Math.max(-15,Math.min(15,d.beta)))/15*50}%;background:${Math.abs(d.beta)>=10?'#f44':'#c8f'}"></i><span class="tick" style="left:50%"></span></div>`+
             row('Pitch/Roll',`${d.pitch.toFixed(1)}°/${d.roll.toFixed(1)}°`)+
-            row('Bank/Grade',`${d.bank.toFixed(1)}°/${d.grade.toFixed(1)}°`)+
-            row('Steer/Yaw',`${d.steer_deg}°/${d.yaw_dps}°/s`);
+                        '';
           const st=d.stats,i=d.interv;
           $('stack').innerHTML=
             `<div style="width:${st.full}%;background:#4c4"></div>`+
@@ -307,8 +306,6 @@ _PAGES = {
           $('stats').innerHTML=
             row('<span style="color:#4c4">Full</span>/<span style="color:#f44">Brake</span>/<span style="color:#aaa">Coast</span>/<span style="color:#88a">Part</span>',`${st.full}/${st.brake}/${st.coast}/${Math.max(0,100-st.full-st.brake-st.coast+st.both)}%`)+
             row('Distance / Eng',`${st.dist_km}km / ${st.eng_pct}%`)+
-            (st.shift_count?row('Shift',`${st.shift_rpm}rpm x${st.shift_count}`):'')+
-            row('Peak G',`${d.peak_g[0]} / ${d.peak_g[1]}g`)+
             row('TCS / ASM',`${i.tcs_pct}% x${i.tcs_count} / ${i.asm_pct}% x${i.asm_count}`);
         }"""),
     "/overlay/21-9": _page(
