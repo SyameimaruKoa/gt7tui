@@ -271,11 +271,11 @@ _PAGES = {
           $('w-delta').innerHTML=(d.delta===null||Math.abs(d.delta)>10)?'':deltaHTML(d);$('w-delta').style.display=d.delta===null?'none':'block';
           $('tyres').innerHTML=['FL','FR','RL','RR'].map(k=>{
             const t=d.tyres[k];
-            const tag=t.lock?' LOCK':t.spin?' SPIN':t.hot?' HOT':'';
+            const tag=t.lock?'LOCK':t.spin?'SPIN':t.hot?'HOT':'';
             const slip=t.slip===null?0:Math.min(1.3,Math.max(0.7,t.slip));
-            return `<div class="tcard">${k} <b style="color:${tempColor(t.temp)}">${t.temp}°C</b>${tempArrow(k,t.temp)} ${tag}`+
+            return `<div class="tcard">${k} <b style="color:${tempColor(t.temp)}">${t.temp}°C</b>${tempArrow(k,t.temp)}`+
               `<div class="tbar"><i style="width:${(slip-0.7)/0.6*100}%;background:${t.lock||t.spin?'#f44':'#8cf'}"></i><span class="tick" style="left:50%"></span></div>`+
-              `<div style="color:#9aa">slip ${t.slip===null?'--':t.slip.toFixed(2)}</div></div>`;
+              `<div style="display:flex;justify-content:space-between;color:#9aa"><span>slip ${t.slip===null?'--':t.slip.toFixed(2)}</span><span style="display:inline-block;min-width:38px;text-align:right;color:#f44;font-weight:bold">${tag}</span></div></div>`;
           }).join('');
           $('fuel').innerHTML=d.is_ev?row('Charge',d.fuel):
             `<div class="tbar" style="height:9px"><i style="width:${d.fuel/d.fuel_cap*100}%;background:${d.fuel/d.fuel_cap<0.15?'#f44':'#fc0'}"></i></div>`+
