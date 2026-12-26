@@ -14,3 +14,4 @@ gt7telemetry/
 .DS_Store
 *.gt7cap
 captures/
+gt7tui_courses.json*

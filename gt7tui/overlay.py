@@ -23,7 +23,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 _TRAIL = []
 _CAL = None
 _CAL_CAR = None
-_COURSE_FILE = os.path.join(os.path.expanduser("~"), ".gt7tui_courses.json")
+# Course data lives in the project folder, never outside it.
+_PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_COURSE_FILE = os.path.join(_PROJECT_DIR, "gt7tui_courses.json")
+_LEGACY_COURSE_FILE = os.path.join(os.path.expanduser("~"),
+                                   ".gt7tui_courses.json")
 _SAVED = None
 _CAND = None
 _CAND_HITS = []
@@ -45,9 +49,23 @@ _MAP_CACHE_T = 0.0
 _CLEAN_CACHE = {}
 
 
+def _migrate_legacy_courses():
+    # One-time move of course data (and its backups) out of the
+    # home folder into the project folder.
+    for suffix in ("", ".bak", ".bak2", ".bak3", ".corrupt"):
+        legacy = _LEGACY_COURSE_FILE + suffix
+        dest = _COURSE_FILE + suffix
+        try:
+            if os.path.exists(legacy) and not os.path.exists(dest):
+                os.replace(legacy, dest)
+        except Exception:
+            pass
+
+
 def _load_courses():
     global _SAVED
     if _SAVED is None:
+        _migrate_legacy_courses()
         try:
             with open(_COURSE_FILE, encoding="utf-8-sig") as f:
                 _SAVED = json.load(f)
