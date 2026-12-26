@@ -244,6 +244,7 @@ _PAGES = {
           <div id="stats"></div>
         </div>""",
         """function row(k,v){return `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`}
+        const tempHist={};function tempArrow(k,t){const h=tempHist[k]||(tempHist[k]=[]);const now=Date.now();h.push([now,t]);while(h.length&&now-h[0][0]>10000)h.shift();const d=t-h[0][1];return d>=2?' <span style="color:#f84">▲</span>':d<=-2?' <span style="color:#48f">▼</span>':''}
         function tempColor(t){return t<60?'#48f':t<90?'#4c4':t<110?'#fc0':'#f44'}
         function render(d){
           $('w-delta').innerHTML=d.delta===null?'':deltaHTML(d);
@@ -251,7 +252,7 @@ _PAGES = {
             const t=d.tyres[k];
             const tag=t.lock?' LOCK':t.spin?' SPIN':t.hot?' HOT':'';
             const slip=t.slip===null?0:Math.min(1.3,Math.max(0.7,t.slip));
-            return `<div class="tcard">${k} <b style="color:${tempColor(t.temp)}">${t.temp}°C</b>${tag}`+
+            return `<div class="tcard">${k} <b style="color:${tempColor(t.temp)}">${t.temp}°C</b>${tempArrow(k,t.temp)}${tag}`+
               `<div class="tbar"><i style="width:${(slip-0.7)/0.6*100}%;background:${t.lock||t.spin?'#f44':'#8cf'}"></i><span class="tick" style="left:50%"></span></div>`+
               `<div style="color:#9aa">slip ${t.slip===null?'--':t.slip.toFixed(2)}</div></div>`;
           }).join('');
