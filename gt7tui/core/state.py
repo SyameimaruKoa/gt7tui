@@ -177,7 +177,7 @@ class StateStore:
             # Pit detection: stopped for >3s after having raced, or
             # fuel rising while stopped. Start grid: lap<=1 and no
             # racing time yet, so not pit.
-            if frame.speed_kph < 1.0 and st.racing_time_s > 30.0:
+            if frame.speed_kph < 1.0 and (st.racing_time_s > 30.0 or frame.current_lap > 1):
                 if st._stopped_since == 0.0:
                     st._stopped_since = mono
                     st._pit_fuel_start = frame.fuel_or_charge
