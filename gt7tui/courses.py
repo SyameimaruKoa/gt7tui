@@ -738,10 +738,13 @@ class CourseStore:
         # exceeds it. Scaling to the short collected trail
         # made the map zoom and its start/end jump around.
         cal = bbox(self.trail)
-        if self.display_cal is not None:
-            d = self.display_cal
-            cal = tuple(min(d[i], cal[i]) if i % 2 == 0
-                        else max(d[i], cal[i]) for i in range(6))
+        # Anchor scale to the collected trail with headroom.
+        # Union with the previous layout's bbox kept growing
+        # across courses and shrank the map to a corner.
+        mx = max(100.0, 0.2 * (cal[1] - cal[0]))
+        mz = max(100.0, 0.2 * (cal[3] - cal[2]))
+        cal = (cal[0] - mx, cal[1] + mx, cal[2] - mz,
+               cal[3] + mz, cal[4], cal[5])
         self.display_cal = cal
         lap = getattr(frame, "current_lap", None)
         lap_changed = (lap is not None and self.last_lap is not None
