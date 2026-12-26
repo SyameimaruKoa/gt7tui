@@ -196,9 +196,9 @@ class TransitionTest(unittest.TestCase):
         # Learning trail is seeded, not empty: the map can
         # switch to LEARNING immediately.
         self.assertGreaterEqual(len(self.store.trail), 2)
-        # Display scale still covers the previous layout.
-        self.assertLessEqual(cal[0], cal_before[0])
-        self.assertGreaterEqual(cal[1], cal_before[1])
+        # Display scale comes from the collected trail, not
+        # a union with past layouts (that shrank the map).
+        self.assertGreater(cal[0], cal_before[0])
 
     def test_rotate_loop_starts_on_straight(self):
         pts = [(i * 20.0, 0.0, 0.0) for i in range(20)]
