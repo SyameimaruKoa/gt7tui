@@ -437,19 +437,6 @@ class CourseStore:
             # Does not actually close: never a complete course.
             self.pending_partial = trail
             return None
-        # A trail that revisits itself over much of its
-        # length is several laps (or courses) stitched
-        # together, not one layout: never complete.
-        sampled = trail[::max(1, len(trail) // 80)]
-        dup = 0
-        for i, q in enumerate(sampled):
-            others = sampled[:max(0, i - 5)] + sampled[i + 6:]
-            if others and dist_to_trail(q[0], q[1], others,
-                                        q[2]) < 12:
-                dup += 1
-        if sampled and dup / len(sampled) > 0.6:
-            self.pending_partial = trail
-            return None
         trail = rotate_loop(trail)
         for c in self._complete_entries():
             if same_trail(trail, self.reconstruct(c)):
