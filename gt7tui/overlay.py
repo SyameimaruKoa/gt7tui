@@ -232,174 +232,78 @@ def _match_saved(x, z):
 
 
 def _map_cal(frame):
-    # Trail/calibration live server-side: an OBS browser-source
-    # refresh must not wipe the lap of trail the calibration
-    # needs (that was why the dot never settled).
-    global _CAL, _CAL_CAR, _CAND, _CAND_HITS, _CAND_CAL, _DEV_COUNT, _CAL_KEY, _CAND_DEV, _LAST_SAVE_LEN, _CAL_T
+    # Simple state machine, advanced only by the sampler thread:
+    #   collecting: append points in driving order, nothing else.
+    #   frozen: a complete saved/closed lap is displayed; only
+    #     deviation (wrong variant) drops back to collecting.
+    # No insert-merge, no candidate adoption mid-collection:
+    # those reordered the trail and split the straight.
+    global _CAL, _CAL_CAR, _DEV_COUNT, _LAST_SAVE_LEN
     x, z = frame.position_xyz.x, frame.position_xyz.z
-    # A rejection is scoped to its course area: it survives car
-    # changes (clearing it there restarted the reject/re-adopt
-    # loop) and is forgotten only far from that course.
-    _REJECTED_TRAILS[:] = [
-        r for r in _REJECTED_TRAILS
-        if min(q[0] for q in r) - 1000 <= x <= max(q[0] for q in r) + 1000
-        and min(q[1] for q in r) - 1000 <= z <= max(q[1] for q in r) + 1000]
-    pts = [q for q in _TRAIL if q]
-    now = time.time()
-    dt = now - _CAL_T if _CAL_T else 0.0
-    _CAL_T = now
-    # A slow /data poll at 500 km/h moves >500 m between calls:
-    # that is not a teleport. Allow distance by elapsed time.
-    teleport = max(500.0, frame.speed_kph / 3.6 * dt * 1.5 + 100.0)
-    near_last = min((math.hypot(x - q[0], z - q[1]) for q in _sparse(pts)),
-                    default=0.0)
-    if _CAL_CAR != frame.car_id or (pts and _CAL is None
-                                    and near_last > teleport):
-        if _CAL is None and len(pts) > 40:
-            xs = [q[0] for q in pts]; zs = [q[1] for q in pts]
-            _save_course(_TRAIL, (min(xs), max(xs), min(zs), max(zs)),
-                         partial=True)
-        _TRAIL.clear()
-        _CAL = None
-        _CAL_KEY = None
+    if _CAL_CAR != frame.car_id:
         _CAL_CAR = frame.car_id
-        _CAND = _match_saved(x, z)
-        _CAND_HITS = [(x, z)] if _CAND else []
-        _CAND_CAL = None
-    if _CAL is not None or len(pts) > 60:
-        # Frozen or adopted: keep the first lap only. But if the car is far
-        # from every trail point, the frozen/saved course is the
-        # wrong one (false match / early close): reset and relearn.
+        _CAL = None
+        _TRAIL.clear()
+        _DEV_COUNT = 0
+        _LAST_SAVE_LEN = 0
+        _REJECTED_TRAILS.clear()
+    pts = [q for q in _TRAIL if q]
+    if _CAL is not None:
         if pts and _dist_to_trail(x, z, _sparse(pts)) > 25:
             _DEV_COUNT += 1
-            _DEV_PTS.append((x, z))
             if _DEV_COUNT >= 5:
-                # Wrong variant (e.g. chicane vs no-chicane): the
-                # car leaves the saved line where they differ.
-                # Reject by trail similarity so duplicate partials
-                # of the same variant cannot be re-adopted, and
-                # seed relearning with the deviating points.
                 _reject(pts)
-                _TRAIL.clear()
-                _TRAIL.extend(_DEV_PTS)
-                _DEV_PTS.clear()
                 _CAL = None
-                _CAL_KEY = None
+                _TRAIL.clear()
                 _DEV_COUNT = 0
                 _LAST_SAVE_LEN = 0
-            elif _CAL is not None:
+            else:
                 return _CAL
         else:
             _DEV_COUNT = 0
-            _DEV_PTS.clear()
-            if _CAL is not None:
-                return _CAL
+            return _CAL
+    # Collecting. First try to adopt a complete saved course
+    # the car is currently on (checked once per second).
     global _MATCH_T
-    if _CAL is None and _CAND is None and time.time() - _MATCH_T > 1.0:
-        # Retry: the first frame may miss the saved trail (line /
-        # poll spacing), and then adoption would never happen.
-        # Throttled: matching every 100 ms poll stalls /data.
+    if not pts and time.time() - _MATCH_T > 1.0:
         _MATCH_T = time.time()
-        _CAND = _match_saved(x, z)
-        _CAND_HITS = [(x, z)] if _CAND else []
-    if _CAND is not None:
-        cleaned = _clean_cached(_CAND["trail"])
-        xs = [q[0] for q in cleaned]; zs = [q[1] for q in cleaned]
-        _CAND_CAL = (min(xs), max(xs), min(zs), max(zs))
-        # Unknown-course guard: a saved map is adopted only after
-        # the car stays on its trail at 3 points >150 m apart.
-        # Until then the fresh trail below is what gets drawn.
-        if _dist_to_trail(x, z, _sparse(cleaned)) > 40:
-            _CAND_DEV += 1
-            if _CAND_DEV >= 5:
-                _reject(cleaned)
-                _CAND = None
-                _CAND_HITS = []
-                _CAND_CAL = None
-                _CAND_DEV = 0
-        elif not (_CAND_DEV := 0) and all(
-                math.hypot(x - a, z - b) > 150 for a, b in _CAND_HITS):
-            _CAND_HITS.append((x, z))
-            if len(_CAND_HITS) >= 3:
-                _TRAIL.clear()
-                _TRAIL.extend(cleaned)
-                partial = (_CAND.get("partial", False)
-                           or len(cleaned) < len(
-                               [q for q in _CAND["trail"] if q]))
-                _CAL = None if partial else tuple(_CAND["cal"])
-                _CAL_KEY = None if partial else tuple(_CAND["key"])
-                _CAND = None
-                _CAND_HITS = []
-                _CAND_CAL = None
-                if not partial:
-                    return _CAL
-    pts = [q for q in _TRAIL if q]
+        cand = _match_saved(x, z)
+        if cand is not None and not cand.get("partial"):
+            cleaned = _clean_cached(cand["trail"])
+            _TRAIL.extend(cleaned)
+            _CAL = tuple(cand["cal"])
+            return _CAL
     if not pts:
         _TRAIL.append((x, z))
-    else:
-        jump = math.hypot(x - pts[-1][0], z - pts[-1][1])
-        near_i = min(range(len(_TRAIL)),
-                     key=lambda i: 1e18 if not _TRAIL[i] else
-                     math.hypot(x - _TRAIL[i][0], z - _TRAIL[i][1]))
-        near_d = math.hypot(x - _TRAIL[near_i][0], z - _TRAIL[near_i][1])
-        if len(pts) > 200 and near_d < 12:
-            pass  # already covered: no duplicate lap over the trail
-        elif jump > 80 and near_d <= 300:
-            # Merging a partial trail: the car resumes mid-arc, so
-            # insert in lap order at the nearest point instead of
-            # appending at the end (that drew chords / disorder).
-            if near_i == 0:
-                _TRAIL.insert(0, (x, z))
-            elif near_i == len(_TRAIL) - 1:
-                _TRAIL.append((x, z))
-            else:
-                _TRAIL.insert(near_i + 1, (x, z))
-        elif jump > 80:
-            # Teleport to somewhere unrelated: break the segment
-            # instead of drawing a straight chord across the map.
-            _TRAIL.append(None)
-            _TRAIL.append((x, z))
-        elif jump > 10:
-            _TRAIL.append((x, z))
-    if _TRAIL and None in _TRAIL:
-        last = _TRAIL[len(_TRAIL) - 1 - _TRAIL[::-1].index(None) + 1:]
-        last_pts = [q for q in last if q]
-        seg_len = sum(math.hypot(b[0] - a[0], b[1] - a[1])
-                      for a, b in zip(last_pts, last_pts[1:]))
-        if seg_len > 1000:
-            _TRAIL[:] = last
-    pts = [q for q in _TRAIL if q]
-    if len(pts) > 30:
-        xs = [q[0] for q in pts]
-        zs = [q[1] for q in pts]
-        cal = (min(xs), max(xs), min(zs), max(zs))
-        length = sum(math.hypot(b[0] - a[0], b[1] - a[1])
-                     for a, b in zip(pts, pts[1:])
-                     if math.hypot(b[0] - a[0], b[1] - a[1]) <= 80)
-        steps = [math.hypot(b[0] - a[0], b[1] - a[1])
-                 for a, b in zip(pts, pts[1:])]
-        coherent = (sum(1 for v in steps if v <= 80)
-                    >= 0.95 * max(1, len(steps)))
-        # Closed when back near the early trail after a full lap
-        # of arc length. First-3-points only never fired when
-        # merging inserted points ahead of the start.
-        head = pts[:max(3, len(pts) // 10)]
-        # A closed loop's arc length must cover its bbox: a
-        # partial lap returning near an early point (hairpin)
-        # is not a complete course. GT7 has no non-loop courses.
-        w = cal[1] - cal[0]; h = cal[3] - cal[2]
-        closed = (coherent and length > 700 and len(pts) > 60
-                  and length > 1.8 * (w + h) and any(
-                      math.hypot(x - q[0], z - q[1]) < 30 for q in head))
-        if closed:
-            _CAL = cal
-            _save_course(_TRAIL, cal)
-        elif len(pts) - _LAST_SAVE_LEN >= 50:
-            _LAST_SAVE_LEN = len(pts)
-            _save_course(_TRAIL, cal, partial=True)
-        return _CAND_CAL or cal
-    return _CAND_CAL
-
+        return None
+    jump = math.hypot(x - pts[-1][0], z - pts[-1][1])
+    if jump > 300:
+        # Teleport / course change: start over, save nothing.
+        _TRAIL.clear()
+        _TRAIL.append((x, z))
+        _LAST_SAVE_LEN = 0
+        return None
+    if jump > 10:
+        _TRAIL.append((x, z))
+        pts.append((x, z))
+    if len(pts) <= 60:
+        return None
+    xs = [q[0] for q in pts]; zs = [q[1] for q in pts]
+    cal = (min(xs), max(xs), min(zs), max(zs))
+    length = sum(math.hypot(b[0] - a[0], b[1] - a[1])
+                 for a, b in zip(pts, pts[1:]))
+    w = cal[1] - cal[0]; h = cal[3] - cal[2]
+    # Closed loop: back near the start after arc length that
+    # covers the bbox. GT7 demo courses are all loops.
+    if (length > 1.8 * (w + h)
+            and math.hypot(x - pts[0][0], z - pts[0][1]) < 30):
+        _CAL = cal
+        _save_course(_TRAIL, cal)
+        return _CAL
+    if len(pts) - _LAST_SAVE_LEN >= 50:
+        _LAST_SAVE_LEN = len(pts)
+        _save_course(_TRAIL, cal, partial=True)
+    return cal
 
 def _map_candidates(frame):
     # Ambiguous identification only; throttled, this runs on the
