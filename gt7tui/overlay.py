@@ -265,11 +265,12 @@ def _map_cal(frame):
     # Collecting. First try to adopt a complete saved course
     # the car is currently on (checked once per second).
     global _MATCH_T
-    if not pts and time.time() - _MATCH_T > 1.0:
+    if len(pts) < 60 and time.time() - _MATCH_T > 1.0:
         _MATCH_T = time.time()
         cand = _match_saved(x, z)
         if cand is not None and not cand.get("partial"):
             cleaned = _clean_cached(cand["trail"])
+            _TRAIL.clear()
             _TRAIL.extend(cleaned)
             _CAL = tuple(cand["cal"])
             return _CAL
