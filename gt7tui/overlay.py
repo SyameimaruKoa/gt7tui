@@ -220,8 +220,10 @@ def _map_cal(frame):
     # A slow /data poll at 500 km/h moves >500 m between calls:
     # that is not a teleport. Allow distance by elapsed time.
     teleport = max(500.0, frame.speed_kph / 3.6 * dt * 1.5 + 100.0)
-    if _CAL_CAR != frame.car_id or (pts and _CAL is None and math.hypot(
-            x - pts[-1][0], z - pts[-1][1]) > teleport):
+    near_last = min((math.hypot(x - q[0], z - q[1]) for q in _sparse(pts)),
+                    default=0.0)
+    if _CAL_CAR != frame.car_id or (pts and _CAL is None
+                                    and near_last > teleport):
         if _CAL is None and len(pts) > 40:
             xs = [q[0] for q in pts]; zs = [q[1] for q in pts]
             _save_course(_TRAIL, (min(xs), max(xs), min(zs), max(zs)),
@@ -261,7 +263,7 @@ def _map_cal(frame):
             _DEV_PTS.clear()
             return _CAL
     global _MATCH_T
-    if _CAL is None and _CAND is None and time.time() - _MATCH_T > 2.0:
+    if _CAL is None and _CAND is None and time.time() - _MATCH_T > 5.0:
         # Retry: the first frame may miss the saved trail (line /
         # poll spacing), and then adoption would never happen.
         # Throttled: matching every 100 ms poll stalls /data.
@@ -364,7 +366,7 @@ def _map_candidates(frame):
     if _CAL is not None:
         return []
     now = time.time()
-    if now - _CAND_LIST_T < 2.0:
+    if now - _CAND_LIST_T < 5.0:
         return _CAND_LIST
     _CAND_LIST_T = now
     x, z = frame.position_xyz.x, frame.position_xyz.z
@@ -384,7 +386,7 @@ def _map_fields(frame):
     # 100 ms poll saturated the server and froze the HUD.
     global _MAP_CACHE, _MAP_CACHE_T
     now = time.time()
-    if _MAP_CACHE is not None and now - _MAP_CACHE_T < 0.5:
+    if _MAP_CACHE is not None and now - _MAP_CACHE_T < 1.0:
         return _MAP_CACHE
     _MAP_CACHE_T = now
     cal = _map_cal(frame)
@@ -590,7 +592,7 @@ async function tick(){
     ce.innerHTML='TELEMETRY ERROR 接続不良<small>オーバーレイサーバー応答なし</small>';
   }finally{_tickBusy=false;}
 }
-setInterval(tick,100); tick();
+setInterval(tick,250); tick();
 """
 
 _COMMON = """
