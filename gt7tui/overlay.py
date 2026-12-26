@@ -230,7 +230,7 @@ _PAGES = {
             font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">PIT</div><div id="pit"></div>
         </div>
-        <div class="panel live" id="right-panel" style="position:fixed;right:16px;top:688px;width:300px;
+        <div class="panel live" id="right-panel" style="position:fixed;right:16px;top:660px;width:300px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">DYNAMICS</div>
           <div style="display:flex;gap:14px">
@@ -244,7 +244,7 @@ _PAGES = {
             </div>
             <div id="dyn" style="flex:1"></div>
           </div>
-          <div class="sec">SESSION</div>
+          <div class="sec" style="margin-top:4px">SESSION</div>
           <div class="stack" id="stack"></div>
           <div id="stats"></div>
         </div>""",
@@ -305,7 +305,6 @@ _PAGES = {
             `<div style="width:${Math.max(0,100-st.full-st.brake-st.coast+st.both)}%;background:#557"></div>`;
           $('stats').innerHTML=
             row('<span style="color:#4c4">Full</span>/<span style="color:#f44">Brake</span>/<span style="color:#aaa">Coast</span>/<span style="color:#88a">Part</span>',`${st.full}/${st.brake}/${st.coast}/${Math.max(0,100-st.full-st.brake-st.coast+st.both)}%`)+
-            row('Distance / Eng',`${st.dist_km}km / ${st.eng_pct}%`)+
             row('TCS / ASM',`${i.tcs_pct}% x${i.tcs_count} / ${i.asm_pct}% x${i.asm_count}`);
         }"""),
     "/overlay/21-9": _page(
