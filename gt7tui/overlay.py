@@ -449,7 +449,8 @@ _PAGES = {
             const x=q[0],z=q[1],y=q[2];
             return [x*ca-z*sa,(x*sa+z*ca)*0.55-(y-y0)*1.6];
           };
-          const trails=[d.map_trail].concat(d.map_candidates||[]);
+          const trails=[d.map_trail].concat(
+            (d.map_candidates||[]).length>=2?d.map_candidates:[]);
           let x0=1e18,x1=-1e18,z0=1e18,z1=-1e18;
           for(const tr of trails)for(const q of tr){if(!q)continue;
             const p=raw(q);
