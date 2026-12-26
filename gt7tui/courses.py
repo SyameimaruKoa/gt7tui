@@ -294,6 +294,7 @@ class CourseStore:
         self.adopted_entry = None
         self.episode_trail = []
         self.last_lap = None
+        self.last_pos_t = None
 
     # -- storage -------------------------------------------------
 
@@ -593,8 +594,17 @@ class CourseStore:
         self.recent.append((x, z, y))
         self.recent = self.recent[-12:]
         self._maybe_write_periodic()
+        now_t = self.clock()
+        dt = (now_t - self.last_pos_t
+              if self.last_pos_t is not None else 0.2)
+        self.last_pos_t = now_t
+        # Sampler stalls (heavy trail math, GC) stretch dt;
+        # at 300 km/h a 0.8 s stall is a 67 m step, which is
+        # driving, not a menu transition.
+        jump_limit = max(60.0, 120.0 * dt + 30.0)
         if (len(self.recent) >= 2
-                and _dist(self.recent[-1], self.recent[-2]) > 60.0):
+                and _dist(self.recent[-1], self.recent[-2])
+                > jump_limit):
             # Position jump no driving can make in one sampler
             # step (0.2 s): menu transition to another course.
             # Episode/rejection state from the previous course
