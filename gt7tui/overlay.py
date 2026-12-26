@@ -134,7 +134,7 @@ body{margin:0;background:transparent;color:#fff;
 .bar{height:10px;background:#333;border-radius:3px;position:relative}
 .bar>i{position:absolute;top:0;bottom:0;border-radius:3px}
 .num{font-weight:bold}
-.tcard{background:rgba(255,255,255,.06);border-radius:6px;padding:4px 8px}.tbar{height:5px;background:rgba(255,255,255,.15);border-radius:3px;margin-top:3px}.tbar i{display:block;height:100%;border-radius:3px}.stack{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:3px 0}.sec{color:#9aa;border-bottom:1px solid rgba(255,255,255,.14);padding-bottom:2px;font-size:13px;letter-spacing:2px;margin:10px 0 3px}.sec:first-child{margin-top:0}.row{display:flex;justify-content:space-between;gap:12px}.row .k{color:#9aa}.row .v{font-variant-numeric:tabular-nums;text-align:right}.lamp{display:inline-block;padding:0 7px;background:rgba(255,255,255,.14);color:#9aa0a8;font-size:.8em;letter-spacing:.1em}
+.tcard{background:rgba(255,255,255,.06);border-radius:6px;padding:4px 8px}.tbar{position:relative;height:5px;background:rgba(255,255,255,.15);border-radius:3px;margin-top:3px}.tbar .tick{position:absolute;top:-2px;bottom:-2px;width:2px;background:rgba(255,255,255,.55)}.tbar i{display:block;height:100%;border-radius:3px}.stack{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:3px 0}.sec{color:#9aa;border-bottom:1px solid rgba(255,255,255,.14);padding-bottom:2px;font-size:13px;letter-spacing:2px;margin:10px 0 3px}.sec:first-child{margin-top:0}.row{display:flex;justify-content:space-between;gap:12px}.row .k{color:#9aa}.row .v{font-variant-numeric:tabular-nums;text-align:right}.lamp{display:inline-block;padding:0 7px;background:rgba(255,255,255,.14);color:#9aa0a8;font-size:.8em;letter-spacing:.1em}
 .lamp.on{background:#e60012;color:#fff;font-weight:bold}
 .lock{color:#f44}.spin{color:#fa0}.hot{color:#f44}
 #waiting{position:fixed;inset:0;display:none;align-items:center;
@@ -221,7 +221,7 @@ _PAGES = {
           <div id="tyres" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"></div>
           <div class="sec">FUEL</div><div id="fuel"></div>
           <div class="sec">ELECTRIC</div>
-          <div class="bar" style="margin:2px 0 4px"><i id="elec-bar"></i></div>
+          <div class="bar" style="margin:2px 0 4px"><i id="elec-bar"></i><span style="position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;background:rgba(255,255,255,.55)"></span></div>
           <div id="elec"></div>
           <div class="sec">POWERTRAIN</div><div id="pow"></div>
         </div>
@@ -251,7 +251,7 @@ _PAGES = {
             const tag=t.lock?' LOCK':t.spin?' SPIN':t.hot?' HOT':'';
             const slip=t.slip===null?0:Math.min(1.3,Math.max(0.7,t.slip));
             return `<div class="tcard">${k} <b style="color:${tempColor(t.temp)}">${t.temp}°C</b>${tag}`+
-              `<div class="tbar"><i style="width:${(slip-0.7)/0.6*100}%;background:${t.lock||t.spin?'#f44':'#8cf'}"></i></div>`+
+              `<div class="tbar"><i style="width:${(slip-0.7)/0.6*100}%;background:${t.lock||t.spin?'#f44':'#8cf'}"></i><span class="tick" style="left:50%"></span></div>`+
               `<div style="color:#9aa">slip ${t.slip===null?'--':t.slip.toFixed(2)}</div></div>`;
           }).join('');
           $('fuel').innerHTML=d.is_ev?row('Charge',d.fuel):
