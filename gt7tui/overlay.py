@@ -312,10 +312,12 @@ _PAGES = {
           const md=$('w-mapdot');if(!md)return;
           if(!d.auto||!d.map_cal||!d.map_frozen){md.style.display='none';return;}
           const [x0,x1,z0,z1]=d.map_cal;
-          const mx=100,mw=410,my=412,mh=88;
-          const sc=Math.min(mw/Math.max(x1-x0,1),mh/Math.max(z1-z0,1));
-          window._dotTarget=[mx+mw/2+(d.pos_x-(x0+x1)/2)*sc,
-                             my+mh/2+(d.pos_z-(z0+z1)/2)*sc];
+          // Generic fit: trail bbox -> fixed map rect, axes
+          // scaled independently (the game map stretches the
+          // course into its rect; verified shape match).
+          const mx=100,mw=410,my=420,mh=85;
+          window._dotTarget=[mx+(d.pos_x-x0)/Math.max(x1-x0,1)*mw,
+                             my+(d.pos_z-z0)/Math.max(z1-z0,1)*mh];
           md.style.display='block';
           if(!window._dotAnim){window._dotAnim=true;window._dotCur=window._dotTarget.slice();
             const step=()=>{const t=window._dotTarget,c=window._dotCur;
@@ -351,14 +353,17 @@ _PAGES = {
             (showElec?grp('ELECTRIC',`<div style="display:flex;align-items:center;gap:8px;font-size:13px"><span style="width:52px;color:#9aa">${d.elec>0.05?'ASSIST':d.elec<-0.05?'REGEN':'Elec'}</span>${cbarHTML(d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4')}<span style="width:40px;text-align:right">${Math.abs(d.elec||0).toFixed(2)}</span></div>`+
               (d.engine===null?'':`<div style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:8px"><span style="width:52px;color:#9aa">Engine</span>${cbarHTML(d.engine,1.5,d.engine>=0?'#fa4':'#48f')}<span style="width:40px;text-align:right">${d.engine.toFixed(2)}</span></div>`)+
               `<div style="margin-top:8px;font-size:13px">${d.is_ev?'':`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ENG ON':'ENG OFF'}</span> `}`+
-              `<span style="color:#9aa">${d.motors.some(v=>Math.abs(v)>0.005)?d.motors.map((v,i)=>Math.abs(v)>0.005?`M${i} ${v>=0?'+':''}${v.toFixed(2)}`:'').filter(Boolean).join(' '):''}</span></div>`,280):'')+
+              `<span style="color:#9aa">${d.motors.some(v=>Math.abs(v)>0.005)?d.motors.map((v,i)=>Math.abs(v)>0.005?`M${i} ${v>=0?'+':''}${v.toFixed(2)}`:'').filter(Boolean).join(' '):''}</span>`+
+              `<div style="color:#9aa;font-size:13px;margin-top:4px">${d.boost_kpa>-99?`Boost ${d.boost_kpa}kPa `:''}OilP ${d.oilp_bar}bar Clutch ${d.clutch_pct}%</div></div>`,280):'')+
             grp('DYNAMICS',`<div style="display:flex;gap:14px;align-items:center"><div style="position:relative;width:72px;height:72px;flex:none;border:1px solid rgba(255,255,255,.25);border-radius:50%">`+
               `<div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.2)"></div><div style="position:absolute;top:50%;left:0;right:0;height:1px;background:rgba(255,255,255,.2)"></div>`+
               `<div style="position:absolute;left:25%;top:25%;width:50%;height:50%;border:1px solid rgba(255,255,255,.18);border-radius:50%"></div>`+
               `<div style="position:absolute;width:11px;height:11px;border-radius:50%;background:${Math.hypot(d.g_lat,d.g_long)>=1.5?'#f44':Math.hypot(d.g_lat,d.g_long)>=1?'#fc0':'#8cf'};transform:translate(-50%,-50%);left:${50+Math.max(-1,Math.min(1,d.g_lat/2))*46}%;top:${50-Math.max(-1,Math.min(1,d.g_long/2))*46}%"></div></div>`+
               `<div style="font-size:14px;line-height:1.55"><div>G ${d.g_lat.toFixed(2)} / ${d.g_long.toFixed(2)}</div>`+
               `<div>Beta <span style="color:${Math.abs(d.beta)>=10?'#f44':Math.abs(d.beta)>=5?'#fc0':'#fff'}">${d.beta.toFixed(1)}°</span></div>`+
-              `<div style="color:#9aa">Bank ${d.bank.toFixed(1)}° Grade ${d.grade.toFixed(1)}°</div></div></div>`,300);
+              `<div style="color:#9aa">Bank ${d.bank.toFixed(1)}° Grade ${d.grade.toFixed(1)}°</div>`+
+              `<div style="color:#9aa">Yaw ${d.yaw_dps}°/s Pitch ${d.pitch.toFixed(1)}° Roll ${d.roll.toFixed(1)}°</div>`+
+              `<div style="color:#9aa">Peak G ${d.peak_g[0]} / ${d.peak_g[1]} Ride ${d.ride_mm}mm</div></div></div>`,340);
         }
         function render(d){
           const pit=!!d.pit;
