@@ -113,13 +113,14 @@ def overlay_data(snap) -> dict:
 
 _CSS = """
 body{margin:0;background:transparent;color:#fff;
- font-family:ui-monospace,Consolas,monospace;overflow:hidden}
-.panel{background:rgba(0,0,0,.55);border-radius:8px;padding:10px 14px}
+ font-family:'Helvetica Neue',Arial,'Segoe UI',sans-serif;overflow:hidden}
+.panel{background:rgba(10,10,12,.52);border-left:3px solid #e60012;padding:6px 12px 7px;letter-spacing:.02em}
+.panel .lbl{color:#b8bcc2;font-size:.62em;letter-spacing:.14em;text-transform:uppercase}
 .bar{height:10px;background:#333;border-radius:3px;position:relative}
 .bar>i{position:absolute;top:0;bottom:0;border-radius:3px}
 .num{font-weight:bold}
-.lamp{display:inline-block;padding:1px 7px;border-radius:3px;background:#333;color:#888}
-.lamp.on{background:#e67e22;color:#000;font-weight:bold}
+.lamp{display:inline-block;padding:0 7px;background:rgba(255,255,255,.14);color:#9aa0a8;font-size:.8em;letter-spacing:.1em}
+.lamp.on{background:#e60012;color:#fff;font-weight:bold}
 .lock{color:#f44}.spin{color:#fa0}.hot{color:#f44}
 #waiting{position:fixed;inset:0;display:none;align-items:center;
  justify-content:center;font-size:42px;letter-spacing:8px;
