@@ -408,7 +408,7 @@ def _map_fields(frame):
 def _map_sampler(store):
     global _MAP_CACHE
     while True:
-        time.sleep(0.5)
+        time.sleep(0.2)
         try:
             snap = store.snapshot()
             frame = snap.frame
@@ -729,7 +729,7 @@ _PAGES = {
           const cv=$('demo-map');if(!cv)return;
           const md=$('w-mapdot');if(md)md.style.display='none';
           if(!d.auto){cv.style.display='none';window._mapShown=false;return;}
-          if(!d.map_trail||d.map_trail.length<30){if(!window._mapShown)cv.style.display='none';return;}
+          if(!d.map_trail||d.map_trail.length<15){if(!window._mapShown)cv.style.display='none';return;}
           window._mapShown=true;
           cv.style.display='block';
           const tr=d.map_trail.filter(q=>q);
