@@ -268,7 +268,7 @@ _PAGES = {
           }
           document.getElementById('left-panel').style.display='block';
           document.getElementById('right-panel').style.display='block';
-          $('w-delta').innerHTML=(d.delta===null||Math.abs(d.delta)>30)?'':deltaHTML(d);$('w-delta').style.display=d.delta===null?'none':'block';
+          $('w-delta').innerHTML=(d.delta===null||Math.abs(d.delta)>10)?'':deltaHTML(d);$('w-delta').style.display=d.delta===null?'none':'block';
           $('tyres').innerHTML=['FL','FR','RL','RR'].map(k=>{
             const t=d.tyres[k];
             const tag=t.lock?' LOCK':t.spin?' SPIN':t.hot?' HOT':'';
