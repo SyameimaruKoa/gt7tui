@@ -27,6 +27,8 @@ _COURSE_FILE = os.path.join(os.path.expanduser("~"), ".gt7tui_courses.json")
 _SAVED = None
 _CAND = None
 _CAND_HITS = []
+_SIG = None
+_SIG_SINCE = 0.0
 
 
 def _load_courses():
@@ -41,6 +43,11 @@ def _load_courses():
 
 
 def _save_course(trail, cal, partial=False):
+    trail = _clean_trail(trail)
+    if len(trail) < 40:
+        return
+    xs = [q[0] for q in trail]; zs = [q[1] for q in trail]
+    cal = (min(xs), max(xs), min(zs), max(zs))
     # No course ID in telemetry: identify a course by its trail
     # bbox dimensions + lap length, accumulate across sessions.
     pts = [q for q in trail if q]
@@ -68,6 +75,27 @@ def _save_course(trail, cal, partial=False):
             json.dump(courses, f)
     except Exception:
         pass
+
+
+def _clean_trail(trail):
+    # A merged trail can contain two offset copies of the loop
+    # (jump between them). Keep only the longest coherent segment.
+    segs, cur = [], []
+    for q in trail:
+        if not q or (cur and math.hypot(q[0] - cur[-1][0],
+                                        q[1] - cur[-1][1]) > 80):
+            if cur:
+                segs.append(cur)
+            cur = []
+        if q:
+            cur.append(tuple(q))
+    if cur:
+        segs.append(cur)
+    if not segs:
+        return []
+    return max(segs, key=lambda sg: sum(
+        math.hypot(b[0] - a[0], b[1] - a[1])
+        for a, b in zip(sg, sg[1:])))
 
 
 def _match_saved(x, z):
@@ -119,10 +147,12 @@ def _map_cal(frame):
         elif all(math.hypot(x - a, z - b) > 150 for a, b in _CAND_HITS):
             _CAND_HITS.append((x, z))
             if len(_CAND_HITS) >= 3:
+                cleaned = _clean_trail(_CAND["trail"])
                 _TRAIL.clear()
-                _TRAIL.extend(tuple(q) if q else None
-                              for q in _CAND["trail"])
-                partial = _CAND.get("partial", False)
+                _TRAIL.extend(cleaned)
+                partial = (_CAND.get("partial", False)
+                           or len(cleaned) < len(
+                               [q for q in _CAND["trail"] if q]))
                 _CAL = None if partial else tuple(_CAND["cal"])
                 _CAND = None
                 _CAND_HITS = []
@@ -156,6 +186,13 @@ def _map_cal(frame):
             _TRAIL.append((x, z))
         elif jump > 10:
             _TRAIL.append((x, z))
+    if _TRAIL and None in _TRAIL:
+        last = _TRAIL[len(_TRAIL) - 1 - _TRAIL[::-1].index(None) + 1:]
+        last_pts = [q for q in last if q]
+        seg_len = sum(math.hypot(b[0] - a[0], b[1] - a[1])
+                      for a, b in zip(last_pts, last_pts[1:]))
+        if seg_len > 1000:
+            _TRAIL[:] = last
     pts = [q for q in _TRAIL if q]
     if len(pts) > 40:
         xs = [q[0] for q in pts]
@@ -164,7 +201,9 @@ def _map_cal(frame):
         length = sum(math.hypot(b[0] - a[0], b[1] - a[1])
                      for a, b in zip(pts, pts[1:])
                      if math.hypot(b[0] - a[0], b[1] - a[1]) <= 80)
-        closed = (length > 3000 and len(pts) > 200 and any(
+        coherent = all(math.hypot(b[0] - a[0], b[1] - a[1]) <= 80
+                       for a, b in zip(pts, pts[1:]))
+        closed = (coherent and length > 3000 and len(pts) > 200 and any(
             math.hypot(x - q[0], z - q[1]) < 40 for q in pts[:20]))
         if closed:
             _CAL = cal
@@ -183,8 +222,18 @@ def overlay_data(snap) -> dict:
     age = time.time() - snap.last_packet_time if snap.last_packet_time else 999.0
     # Menu is flags 0 / lap -1 while stationary. Demo auto-drive can
     # share flags 0 / lap -1 (time trial) while moving: that is auto.
+    # Menu packets keep arriving with frozen content (speed included),
+    # so a speed test never hides the HUD there. Frozen signature
+    # with flags 0 = menu/result: hide, but it is not an error.
+    global _SIG, _SIG_SINCE
+    sig = (round(frame.position_xyz.x, 2), round(frame.position_xyz.z, 2),
+           round(frame.speed_kph, 2), round(frame.rpm))
+    if sig != _SIG:
+        _SIG = sig
+        _SIG_SINCE = time.time()
+    frozen = time.time() - _SIG_SINCE > 2.0
     menu = (frame.flags_8e == 0 and frame.current_lap < 0
-            and frame.speed_kph <= 5)
+            and (frame.speed_kph <= 5 or frozen))
     if age > 5.0:
         return {"waiting": True, "error": True, "car_id": frame.car_id,
                 "age_s": round(age),
@@ -318,7 +367,7 @@ body{margin:0;background:transparent;color:#fff;
 .lamp.on{background:#e60012;color:#fff;font-weight:bold}
 .lock{color:#f44}.spin{color:#fa0}.hot{color:#f44}
 #waiting{position:fixed;inset:0;display:none;align-items:center;
- justify-content:center;font-size:42px;letter-spacing:8px;
+ justify-content:center;font-size:36px;letter-spacing:8px;
  text-shadow:0 0 6px #000}
 #connerr{position:fixed;left:50%;top:24px;transform:translateX(-50%);
  display:none;background:rgba(60,0,0,.88);border:2px solid #e60012;
@@ -496,38 +545,38 @@ _PAGES = {
           document.getElementById('right-panel').style.display='none';
           $('w-delta').style.display='none';
           const el=document.getElementById('demo-strip');el.style.display='flex';
-          el.style.gap='18px';el.style.alignItems='center';
+          el.style.gap='14px';el.style.alignItems='center';
           const rf=d.rev_limit>0?Math.min(100,d.rpm/d.rev_limit*100):0;
-          const grp=(t,inner,w)=>`<div style="width:${w}px;flex:none"><div style="color:#9aa;font-size:16px;letter-spacing:2px;margin-bottom:4px">${t}</div>${inner}</div>`;
+          const grp=(t,inner,w)=>`<div style="width:${w}px;flex:none"><div style="color:#9aa;font-size:13px;letter-spacing:2px;margin-bottom:3px">${t}</div>${inner}</div>`;
           const tyres=['FL','FR','RL','RR'].map(k=>{const t=d.tyres[k];
             const slip=t.slip===null?1:Math.min(1.3,Math.max(0.7,t.slip));
-            return `<div style="width:112px;font-size:18px"><span style="color:#9aa">${k}</span> <b style="color:${tempColor(t.temp)}">${t.temp}°C</b>`+
+            return `<div style="width:104px;font-size:16px"><span style="color:#9aa">${k}</span> <b style="color:${tempColor(t.temp)}">${t.temp}°C</b>`+
             `<div class="tbar"><i style="width:${(slip-0.7)/0.6*100}%;background:${t.lock||t.spin?'#f44':'#8cf'}"></i><span class="tick" style="left:50%"></span></div>`+
             `<span style="color:#9aa;font-size:15px">slip ${t.slip===null?'--':t.slip.toFixed(2)}${t.lock?' <b style="color:#f44">LOCK</b>':t.spin?' <b style="color:#fa0">SPIN</b>':''}</span></div>`}).join('');
           if(window._demoCar!==d.car_id){window._demoCar=d.car_id;window._eMove=false;window._eT=Date.now()}
           if(Math.abs(d.elec||0)>0.005||Math.abs(d.engine||0)>0.005||d.motors.some(v=>Math.abs(v)>0.005))window._eMove=true;
           const showElec=window._eMove||Date.now()-window._eT<15000;
-          const ex=document.getElementById('demo-extra');ex.style.display='flex';ex.style.gap='28px';
+          const ex=document.getElementById('demo-extra');ex.style.display='none';
           el.innerHTML=
-            grp('SPEED',`<div style="display:flex;align-items:baseline;gap:10px"><span style="font-size:42px;font-weight:bold;line-height:1">${d.speed}</span><span style="color:#9aa">km/h</span>`+
-              `<span style="font-size:32px;font-weight:bold">${d.gear<=0?'N':d.gear}</span><span style="color:#9aa">${d.rpm}rpm</span></div>`+
-              `<div style="height:7px;background:rgba(255,255,255,.22);border-radius:3px;margin-top:6px"><div style="height:7px;width:${rf}%;background:${d.rev_warn>0&&d.rpm>=d.rev_warn?'#f44':'#fc0'};border-radius:3px"></div></div>`,270)+
+            grp('SPEED',`<div style="display:flex;align-items:baseline;gap:10px"><span style="font-size:36px;font-weight:bold;line-height:1">${d.speed}</span><span style="color:#9aa">km/h</span>`+
+              `<span style="font-size:28px;font-weight:bold">${d.gear<=0?'N':d.gear}</span><span style="color:#9aa">${d.rpm}rpm</span></div>`+
+              `<div style="height:7px;background:rgba(255,255,255,.22);border-radius:3px;margin-top:6px"><div style="height:7px;width:${rf}%;background:${d.rev_warn>0&&d.rpm>=d.rev_warn?'#f44':'#fc0'};border-radius:3px"></div></div>`,230)+
             grp('PEDALS / STEER',`<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:15px"><span style="width:32px">THR</span><span style="flex:1;height:10px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden"><i style="display:block;height:100%;width:${d.thr_out}%;background:#4c4"></i></span><span style="width:36px;text-align:right;color:#fff">${d.thr_out}%</span></div>`+
               `<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:15px;margin-top:7px"><span style="width:32px">BRK</span><span style="flex:1;height:10px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden"><i style="display:block;height:100%;width:${d.brk_in}%;background:#f44"></i></span><span style="width:36px;text-align:right;color:#fff">${d.brk_in}%</span></div>`+
-              `<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:15px;margin-top:7px"><span style="width:32px">STR</span>${cbarHTML(d.steer_deg,180,'#8cf')}<span style="width:36px;text-align:right;color:#fff">${d.steer_deg}°</span></div>`,420)+
-            grp('DYNAMICS',`<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 28px;font-size:18px">`+
+              `<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:15px;margin-top:7px"><span style="width:32px">STR</span>${cbarHTML(d.steer_deg,180,'#8cf')}<span style="width:36px;text-align:right;color:#fff">${d.steer_deg}°</span></div>`,320)+
+            grp('TYRES',`<div style="display:flex;gap:10px">${tyres}</div>`,446)+
+            (showElec?grp('ELECTRIC',`<div style="display:flex;align-items:center;gap:8px;font-size:15px"><span style="width:52px;color:#9aa">${d.elec>0.05?'ASSIST':d.elec<-0.05?'REGEN':'Elec'}</span>${cbarHTML(d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4')}<span style="width:40px;text-align:right">${Math.abs(d.elec||0).toFixed(2)}</span></div>`+
+              (d.engine===null?'':`<div style="display:flex;align-items:center;gap:8px;font-size:15px;margin-top:6px"><span style="width:52px;color:#9aa">Engine</span>${cbarHTML(d.engine,1.5,d.engine>=0?'#fa4':'#48f')}<span style="width:40px;text-align:right">${d.engine.toFixed(2)}</span></div>`)+
+              `<div style="margin-top:6px;font-size:15px">${d.is_ev?'':`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ENG ON':'ENG OFF'}</span> `}`+
+              `<span style="color:#9aa">${d.motors.some(v=>Math.abs(v)>0.005)?d.motors.map((v,i)=>Math.abs(v)>0.005?`M${i} ${v>=0?'+':''}${v.toFixed(2)}`:'').filter(Boolean).join(' '):''}</span>`+
+              `<span style="color:#9aa"> ${d.boost_kpa>-99?`Boost ${d.boost_kpa}kPa `:''}OilP ${d.oilp_bar}bar</span></div>`,300):'')+
+            grp('DYNAMICS',`<div style="display:grid;grid-template-columns:1fr 1fr;gap:3px 20px;font-size:16px">`+
               `<span><span style="color:#9aa">G</span> ${d.g_lat.toFixed(2)} / ${d.g_long.toFixed(2)}g</span>`+
               `<span><span style="color:#9aa">Beta</span> <b style="color:${Math.abs(d.beta)>=10?'#f44':Math.abs(d.beta)>=5?'#fc0':'#fff'}">${d.beta.toFixed(1)}°</b></span>`+
               `<span><span style="color:#9aa">Bank/Grade</span> ${d.bank.toFixed(1)}° / ${d.grade.toFixed(1)}°</span>`+
               `<span><span style="color:#9aa">Yaw</span> ${d.yaw_dps}°/s</span>`+
               `<span><span style="color:#9aa">Pitch/Roll</span> ${d.pitch.toFixed(1)}° / ${d.roll.toFixed(1)}°</span>`+
-              `<span><span style="color:#9aa">Ride</span> ${d.ride_mm}mm</span></div>`,560);ex.innerHTML=
-            grp('TYRES',`<div style="display:flex;gap:14px">${tyres}</div>`,500)+
-            (showElec?grp('ELECTRIC',`<div style="display:flex;align-items:center;gap:8px;font-size:16px"><span style="width:52px;color:#9aa">${d.elec>0.05?'ASSIST':d.elec<-0.05?'REGEN':'Elec'}</span>${cbarHTML(d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4')}<span style="width:40px;text-align:right">${Math.abs(d.elec||0).toFixed(2)}</span></div>`+
-              (d.engine===null?'':`<div style="display:flex;align-items:center;gap:8px;font-size:16px;margin-top:8px"><span style="width:52px;color:#9aa">Engine</span>${cbarHTML(d.engine,1.5,d.engine>=0?'#fa4':'#48f')}<span style="width:40px;text-align:right">${d.engine.toFixed(2)}</span></div>`)+
-              `<div style="margin-top:8px;font-size:16px">${d.is_ev?'':`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ENG ON':'ENG OFF'}</span> `}`+
-              `<span style="color:#9aa">${d.motors.some(v=>Math.abs(v)>0.005)?d.motors.map((v,i)=>Math.abs(v)>0.005?`M${i} ${v>=0?'+':''}${v.toFixed(2)}`:'').filter(Boolean).join(' '):''}</span>`+
-              `<div style="color:#9aa;font-size:16px;margin-top:4px">${d.boost_kpa>-99?`Boost ${d.boost_kpa}kPa `:''}OilP ${d.oilp_bar}bar Clutch ${d.clutch_pct}%</div></div>`,320):'');
+              `<span><span style="color:#9aa">Ride</span> ${d.ride_mm}mm</span></div>`,430);
         }
         function render(d){
           const pit=!!d.pit;
