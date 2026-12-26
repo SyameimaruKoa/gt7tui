@@ -748,7 +748,9 @@ class CourseStore:
                 return self._adopt(entry, self.reconstruct(entry)
                                    if entry.get("diff") is not None
                                    else trimmed)
-            self.trail = trimmed
+            # Save failed (trimmed arc does not close):
+            # keep the whole collected trail, do not throw
+            # away everything before the rejoin point.
             return self.display_cal
         return self.display_cal
 
