@@ -25,6 +25,8 @@ _CAL = None
 _CAL_CAR = None
 _COURSE_FILE = os.path.join(os.path.expanduser("~"), ".gt7tui_courses.json")
 _SAVED = None
+_CAND = None
+_CAND_HITS = []
 
 
 def _load_courses():
@@ -74,17 +76,15 @@ def _map_cal(frame):
     # Trail/calibration live server-side: an OBS browser-source
     # refresh must not wipe the lap of trail the calibration
     # needs (that was why the dot never settled).
-    global _CAL, _CAL_CAR
+    global _CAL, _CAL_CAR, _CAND, _CAND_HITS
     x, z = frame.position_xyz.x, frame.position_xyz.z
     if _CAL_CAR != frame.car_id or (_TRAIL and _CAL is None and math.hypot(
             x - _TRAIL[-1][0], z - _TRAIL[-1][1]) > 500):
         _TRAIL.clear()
         _CAL = None
         _CAL_CAR = frame.car_id
-        saved = _match_saved(x, z)
-        if saved:
-            _TRAIL.extend(tuple(q) for q in saved["trail"])
-            _CAL = tuple(saved["cal"])
+        _CAND = _match_saved(x, z)
+        _CAND_HITS = [(x, z)] if _CAND else []
     if _CAL is not None:
         # Frozen: keep the first lap only. But if the car is far
         # from every trail point, the frozen/saved course is the
@@ -95,6 +95,23 @@ def _map_cal(frame):
             _CAL = None
         else:
             return _CAL
+    if _CAND is not None:
+        # Unknown-course guard: a saved map is adopted only after
+        # the car stays on its trail at 3 points >150 m apart.
+        # Until then the fresh trail below is what gets drawn.
+        if min(math.hypot(x - q[0], z - q[1])
+               for q in _CAND["trail"]) > 25:
+            _CAND = None
+            _CAND_HITS = []
+        elif all(math.hypot(x - a, z - b) > 150 for a, b in _CAND_HITS):
+            _CAND_HITS.append((x, z))
+            if len(_CAND_HITS) >= 3:
+                _TRAIL.clear()
+                _TRAIL.extend(tuple(q) for q in _CAND["trail"])
+                _CAL = tuple(_CAND["cal"])
+                _CAND = None
+                _CAND_HITS = []
+                return _CAL
     if not _TRAIL or math.hypot(x - _TRAIL[-1][0], z - _TRAIL[-1][1]) > 10:
         _TRAIL.append((x, z))
     if len(_TRAIL) > 40:
@@ -439,7 +456,7 @@ _PAGES = {
               `<div>Beta <span style="color:${Math.abs(d.beta)>=10?'#f44':Math.abs(d.beta)>=5?'#fc0':'#fff'}">${d.beta.toFixed(1)}°</span></div>`+
               `<div style="color:#9aa">Bank ${d.bank.toFixed(1)}° Grade ${d.grade.toFixed(1)}°</div>`+
               `<div style="color:#9aa">Yaw ${d.yaw_dps}°/s Pitch ${d.pitch.toFixed(1)}° Roll ${d.roll.toFixed(1)}°</div>`+
-              `<div style="color:#9aa">Peak G ${d.peak_g[0]} / ${d.peak_g[1]} Ride ${d.ride_mm}mm</div></div></div>`,270);
+              `<div style="color:#9aa">Ride ${d.ride_mm}mm</div></div></div>`,250);
         }
         function render(d){
           const pit=!!d.pit;
