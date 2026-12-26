@@ -129,7 +129,7 @@ def overlay_data(snap) -> dict:
 _CSS = """
 body{margin:0;background:transparent;color:#fff;
  font-family:'Helvetica Neue',Arial,'Segoe UI',sans-serif;overflow:hidden}
-.panel{background:rgba(10,10,12,.85);padding:8px 12px 9px;border-radius:8px;letter-spacing:.02em}
+.panel{background:rgba(10,10,12,.85);padding:8px 12px 9px;border-radius:8px;letter-spacing:.02em;text-shadow:0 1px 2px #000}
 .panel .lbl{color:#b8bcc2;font-size:.62em;letter-spacing:.14em;text-transform:uppercase}
 .bar{height:10px;background:#333;border-radius:3px;position:relative}
 .bar>i{position:absolute;top:0;bottom:0;border-radius:3px}
