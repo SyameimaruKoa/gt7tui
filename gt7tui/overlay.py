@@ -199,26 +199,26 @@ _PAGES = {
     "/overlay": _page(
         """<div class="live" id="w-delta" style="position:fixed;left:56%;top:22.5%;
             font-size:24px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" id="t-FL" style="position:fixed;left:17.5%;bottom:9.5%;
+        <div class="live" id="t-FL" style="position:fixed;left:14.2%;bottom:9.5%;text-align:right;width:3%
             font-size:16px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" id="t-FR" style="position:fixed;left:24.5%;bottom:9.5%;
+        <div class="live" id="t-FR" style="position:fixed;left:25.3%;bottom:9.5%;
             font-size:16px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" id="t-RL" style="position:fixed;left:17.5%;bottom:1.5%;
+        <div class="live" id="t-RL" style="position:fixed;left:14.2%;bottom:1.5%;text-align:right;width:3%
             font-size:16px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" id="t-RR" style="position:fixed;left:24.5%;bottom:1.5%;
+        <div class="live" id="t-RR" style="position:fixed;left:25.3%;bottom:1.5%;
             font-size:16px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" style="position:fixed;left:30.5%;bottom:1.5%;
-            font-size:17px;line-height:1.4;text-shadow:0 0 5px #000,0 0 5px #000">
+        <div class="live" style="position:fixed;left:31%;bottom:0.2%;
+            font-size:15px;line-height:1.4;text-shadow:0 0 5px #000,0 0 5px #000">
           <div id="fuel"></div><div id="elec"></div>
         </div>
-        <div class="live" style="position:fixed;right:1%;bottom:9%;
+        <div class="live" style="position:fixed;right:8%;bottom:9%;
             font-size:17px;text-align:right;text-shadow:0 0 5px #000,0 0 5px #000">
           G <span class="num" id="g"></span><br>
           Beta <span class="num" id="beta"></span>
         </div>""",
         """function render(d){
           $('w-delta').innerHTML=deltaHTML(d);
-          $('elec').innerHTML=elecHTML(d);
+          $('elec').innerHTML=`Elec <span class="num">${d.elec===null?'--':d.elec.toFixed(2)}</span>`+(d.engine===null?'':` Engine <span class="num">${d.engine.toFixed(2)}</span>`)+` <span class="lamp ${d.eng_on?'on':''}">ENG</span>`;
           for(const k of ['FL','FR','RL','RR']){
             const t=d.tyres[k];
             const cls=t.lock?'lock':t.spin?'spin':t.hot?'hot':'';
