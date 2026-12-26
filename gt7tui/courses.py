@@ -142,11 +142,14 @@ def close_loop(pts):
 def make_diff(base, variant):
     """Diff segments of variant against base, or None.
 
-    Returns a list of {"start", "end", "trail"} segments:
-    replacing base[start:end] with each segment trail (in
-    order, indices into the original base) reconstructs the
-    variant. Shared sections are not stored. Returns None
-    when the variant shares too little to be a variant.
+    Returns (segments, base_rot): replacing
+    rotated_base[start:end] with each segment trail, where
+    rotated_base is base rotated by base_rot, reconstructs
+    the variant. Rotating first keeps every segment inside
+    the base instead of wrapping past its end, which used
+    to duplicate most of the base on reconstruction.
+    Shared sections are not stored. Returns None when the
+    variant shares too little to be a variant.
     """
     if frac_on(variant, base, th=25) <= 0.7:
         return None
@@ -154,7 +157,32 @@ def make_diff(base, variant):
     off = [dist_to_trail(q[0], q[1], sp, q[2]) > 20
            for q in variant]
     if not any(off):
-        return []
+        return [], 0
+    if all(off):
+        return None
+    # Start both loops in the middle of the longest shared
+    # run so no diff segment wraps past either trail's end.
+    doubled = off + off
+    best_start, best_len, run_start = 0, 0, None
+    for i, is_off in enumerate(doubled):
+        if not is_off and run_start is None:
+            run_start = i
+        if is_off or i == len(doubled) - 1:
+            if run_start is not None:
+                length = i - run_start + (0 if is_off else 1)
+                if length > best_len:
+                    best_start, best_len = run_start, length
+                run_start = None
+    s0 = (best_start + best_len // 2) % len(variant)
+    variant = variant[s0:] + variant[:s0]
+    rot = min(range(len(base)),
+              key=lambda k: _dist(base[k], variant[0]))
+    base = base[rot:] + base[:rot]
+    sp = sparse(base)
+    off = [dist_to_trail(q[0], q[1], sp, q[2]) > 20
+           for q in variant]
+    if not any(off):
+        return [], rot
     # Runs of off-base points, in variant order. A run may
     # wrap around the start of the trail.
     runs = []
@@ -191,7 +219,9 @@ def make_diff(base, variant):
             return None
     if sum(len(s["trail"]) for s in segments) > 0.5 * n:
         return None
-    return segments
+    if any(seg["end"] < seg["start"] for seg in segments):
+        return None
+    return segments, rot
 
 
 def rotate_loop(trail):
@@ -309,7 +339,9 @@ class CourseStore:
             if base is None:
                 trail = []
             else:
-                trail = apply_diff(self.reconstruct(base),
+                bt = self.reconstruct(base)
+                rot = entry.get("base_rot") or 0
+                trail = apply_diff(bt[rot:] + bt[:rot],
                                    entry["diff"])
         else:
             trail = []
@@ -411,9 +443,21 @@ class CourseStore:
                  "cal": list(bbox(trail)), "partial": False}
         segments = None
         if best is not None and best[0] > 0.7:
-            segments = make_diff(best[2], trail)
+            made = make_diff(best[2], trail)
+            if made is not None:
+                segments, rot = made
+                bt = best[2]
+                recon = apply_diff(bt[rot:] + bt[:rot], segments)
+                # Never store a diff that does not rebuild
+                # the learned layout; fall back to full.
+                if (abs(trail_length(recon) - trail_length(trail))
+                        > 0.1 * trail_length(trail)
+                        or frac_on(trail, recon, th=25) < 0.95
+                        or frac_on(recon, trail, th=25) < 0.95):
+                    segments = None
         if segments:
             entry["base"] = best[1]["key"]
+            entry["base_rot"] = rot
             entry["diff"] = segments
         else:
             entry["trail"] = [list(q) for q in trail]

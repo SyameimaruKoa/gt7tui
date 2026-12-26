@@ -238,6 +238,29 @@ class GradeSeparationTest(unittest.TestCase):
         self.assertEqual(self.store.trail[0][2], 60.0)
 
 
+class ShortcutVariantTest(unittest.TestCase):
+    def test_shortcut_layout_reconstructs(self):
+        # Suzuka East style: variant cuts across the base
+        # layout, replacing most of it with a short link.
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "courses.json")
+            store = courses.CourseStore(path, clock=FakeClock())
+            base = loop_points(span=2 * math.pi)
+            arc = [q for q in base
+                   if 0.7 <= math.atan2(q[1], q[0]) % (2 * math.pi) <= 3.8]
+            variant = arc + [arc[0]]
+            store.save_complete(base)
+            store.save_complete(variant)
+            with open(path, encoding="utf-8") as f:
+                entries = json.load(f)
+            self.assertEqual(len(entries), 2)
+            recon = store.reconstruct(entries[1])
+            self.assertAlmostEqual(
+                courses.trail_length(recon),
+                courses.trail_length(variant),
+                delta=0.1 * courses.trail_length(variant))
+
+
 class OverlayServerTest(unittest.TestCase):
     def test_data_route_serves_json(self):
         import urllib.request
