@@ -158,19 +158,32 @@ def _frac_on(trail, target, th=12.0):
             / len(sample))
 
 
+_BBOX_CACHE = {}
+
+def _bbox(trail):
+    key = (id(trail), len(trail))
+    hit = _BBOX_CACHE.get(key)
+    if hit is not None:
+        return hit
+    pts = [q for q in trail if q]
+    if not pts:
+        return None
+    box = (min(q[0] for q in pts), max(q[0] for q in pts),
+           min(q[1] for q in pts), max(q[1] for q in pts))
+    if len(_BBOX_CACHE) > 64:
+        _BBOX_CACHE.clear()
+    _BBOX_CACHE[key] = box
+    return box
+
+
 def _same_trail(a, b):
     # Same course/variant (incl. a partial contained in a longer
     # trail): >99% of sampled points within 12 m. Chicane vs
     # no-chicane measured 96.7% -- distinct.
-    pa = [q for q in a if q]; pb = [q for q in b if q]
-    if not pa or not pb:
+    ba = _bbox(a); bb = _bbox(b)
+    if ba is None or bb is None:
         return False
-    # Bbox prefilter: different courses never reach the
-    # point-to-trail math (that was seconds per /data poll).
-    if (abs(min(q[0] for q in pa) - min(q[0] for q in pb)) > 200
-            or abs(max(q[0] for q in pa) - max(q[0] for q in pb)) > 200
-            or abs(min(q[1] for q in pa) - min(q[1] for q in pb)) > 200
-            or abs(max(q[1] for q in pa) - max(q[1] for q in pb)) > 200):
+    if any(abs(x - y) > 200 for x, y in zip(ba, bb)):
         return False
     return _frac_on(a, b) > 0.99 or _frac_on(b, a) > 0.99
 
