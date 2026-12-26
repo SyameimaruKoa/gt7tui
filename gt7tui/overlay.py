@@ -285,7 +285,7 @@ _PAGES = {
           document.getElementById('right-panel').style.display='block';
           $('w-delta').innerHTML=(d.auto||d.delta===null||Math.abs(d.delta)>10)?'':deltaHTML(d);$('w-delta').style.display=(!d.auto&&d.delta!==null&&Math.abs(d.delta)<=10)?'block':'none';
           const wa=$('w-auto');if(wa){wa.style.display=d.auto?'block':'none';
-            if(d.auto)wa.textContent=`AUTO  ${d.speed}km/h  Gear ${d.gear}  ${d.rpm}rpm  Lap ${d.lap}/${d.total_laps}  Pos ${d.pos}/${d.total_pos}`;}
+            if(d.auto)wa.textContent=`AUTO  ${d.speed}km/h  Gear ${d.gear}  ${d.rpm}rpm`;}
           $('tyres').innerHTML=['FL','FR','RL','RR'].map(k=>{
             const t=d.tyres[k];
             const tag=t.lock?'LOCK':t.spin?'SPIN':t.hot?'HOT':'';
