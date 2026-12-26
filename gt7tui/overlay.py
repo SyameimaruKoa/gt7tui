@@ -49,7 +49,7 @@ def _load_courses():
     global _SAVED
     if _SAVED is None:
         try:
-            with open(_COURSE_FILE, encoding="utf-8") as f:
+            with open(_COURSE_FILE, encoding="utf-8-sig") as f:
                 _SAVED = json.load(f)
         except Exception:
             _SAVED = []
