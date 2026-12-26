@@ -72,6 +72,8 @@ def overlay_data(snap) -> dict:
         "gear": frame.gear,
         "lap": frame.current_lap,
         "pos": frame.position,
+        "pos_x": round(frame.position_xyz.x,1),
+        "pos_z": round(frame.position_xyz.z,1),
         "total_pos": frame.total_positions,
         "total_laps": frame.total_laps,
         "delta": None if snap.lap_delta_s is None else round(snap.lap_delta_s, 2),
@@ -231,6 +233,7 @@ _PAGES = {
         <div class="live" id="w-auto" style="display:none;position:fixed;left:50%;top:14.5%;
             transform:translateX(-50%);font-size:22px;background:rgba(10,10,12,.55);border-radius:8px;padding:4px 18px;
             text-shadow:0 0 5px #000,0 0 5px #000;font-variant-numeric:tabular-nums"></div>
+        <div class="live" id="w-mapdot" style="display:none;position:fixed;width:12px;height:12px;border-radius:50%;background:#e60012;border:2px solid #fff;transform:translate(-50%,-50%);z-index:5"></div>
         <div class="panel live" id="left-panel" style="position:fixed;left:16px;top:648px;width:245px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">TYRES</div>
@@ -284,6 +287,15 @@ _PAGES = {
           document.getElementById('left-panel').style.display='block';
           document.getElementById('right-panel').style.display='block';
           $('w-delta').innerHTML=(d.auto||d.delta===null||Math.abs(d.delta)>10)?'':deltaHTML(d);$('w-delta').style.display=(!d.auto&&d.delta!==null&&Math.abs(d.delta)<=10)?'block':'none';
+          const md=$('w-mapdot');if(md&&d.pos_x!==undefined){
+            window._trail=window._trail||[];const tr=window._trail;
+            if(!tr.length||Math.hypot(d.pos_x-tr[tr.length-1][0],d.pos_z-tr[tr.length-1][1])>20)tr.push([d.pos_x,d.pos_z]);
+            if(tr.length>4){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
+              for(const q of tr){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);z0=Math.min(z0,q[1]);z1=Math.max(z1,q[1]);}
+              const mx=1505,mw=310,my=30,mh=220,sc=Math.min(mw/Math.max(x1-x0,1),mh/Math.max(z1-z0,1));
+              md.style.display='block';
+              md.style.left=(mx+mw/2+(d.pos_x-(x0+x1)/2)*sc)+'px';
+              md.style.top=(my+mh/2+(d.pos_z-(z0+z1)/2)*sc)+'px';}}
           const wa=$('w-auto');if(wa){wa.style.display=d.auto?'block':'none';
             if(d.auto)wa.textContent=`AUTO  ${d.speed}km/h  Gear ${d.gear}  ${d.rpm}rpm`;}
           $('tyres').innerHTML=['FL','FR','RL','RR'].map(k=>{
