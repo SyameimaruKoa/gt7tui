@@ -675,6 +675,7 @@ _PAGES = {
           let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
           if(d.map_cal){[x0,x1,z0,z1]=d.map_cal;}
           else for(const q of tr){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);z0=Math.min(z0,q[1]);z1=Math.max(z1,q[1]);}
+          for(const cand of (d.map_candidates||[]))for(const q of cand){if(q){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);z0=Math.min(z0,q[1]);z1=Math.max(z1,q[1]);}}
           const W=cv.width,H=cv.height,pad=18;
           const sc=Math.min((W-pad*2)/Math.max(x1-x0,1),(H-pad*2)/Math.max(z1-z0,1));
           const ox=W/2-(x0+x1)/2*sc, oy=H/2-(z0+z1)/2*sc;
@@ -682,7 +683,7 @@ _PAGES = {
           ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=4;ctx.lineJoin='round';ctx.lineCap='round';
           ctx.shadowColor='rgba(0,0,0,.8)';ctx.shadowBlur=4;
           for(const cand of ((d.map_candidates||[]).length>=2?d.map_candidates:[])){
-            ctx.strokeStyle='rgba(140,180,255,.45)';ctx.lineWidth=2;
+            ctx.strokeStyle='rgba(80,160,255,.85)';ctx.lineWidth=3;
             ctx.beginPath();let cp=null;
             for(const q of cand){
               if(!q){cp=null;continue;}
