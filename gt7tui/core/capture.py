@@ -48,8 +48,10 @@ class CaptureWriter:
         if self._start is None:
             self._start = ts
         rel = max(0.0, ts - self._start)
-        self._fp.write(RECORD_STRUCT_V2.pack(rel, len(payload), int(direction) & 0xFF, int(port) & 0xFFFF, 0))
-        self._fp.write(payload)
+        # One write + flush per record: a killed process must
+        # not leave a half-written record or lose buffered ones.
+        self._fp.write(RECORD_STRUCT_V2.pack(rel, len(payload), int(direction) & 0xFF, int(port) & 0xFFFF, 0) + payload)
+        self._fp.flush()
 
     def close(self) -> None:
         if self._fp:
@@ -92,14 +94,17 @@ class CaptureReader:
                 if not rec:
                     break
                 if len(rec) != rec_struct.size:
-                    raise ValueError("invalid capture file: truncated record header")
+                    # Truncated tail from a killed recording: EOF.
+                    break
                 if version == 1:
                     ts, length = rec_struct.unpack(rec)
                     direction = DIR_RECV
                     port = 0
                 else:
                     ts, length, direction, port, _reserved = rec_struct.unpack(rec)
+                if length == 0 or length > 65536:
+                    break
                 payload = fp.read(length)
                 if len(payload) != length:
-                    raise ValueError("invalid capture file: truncated payload")
+                    break
                 yield CaptureRecord(ts=float(ts), payload=payload, direction=int(direction), port=int(port))

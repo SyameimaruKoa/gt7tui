@@ -58,8 +58,29 @@ def _load_courses():
     return _SAVED
 
 
+def _close_loop(pts):
+    # A collected lap ends where it rejoins its own head, which
+    # is usually well past the first point (head is 10% of the
+    # lap). Closing end->first then draws a long straight chord
+    # across the course, worst when both points sit on a curve.
+    # Trim the duplicated head segment so the loop starts at
+    # the rejoin point and the closing segment is one step.
+    pts = [tuple(q) for q in pts if q]
+    if len(pts) < 30:
+        return pts
+    head = pts[:max(3, len(pts) // 4)]
+    dists = [math.hypot(pts[-1][0] - q[0], pts[-1][1] - q[1])
+             for q in head]
+    hi = min(range(len(dists)), key=lambda i: dists[i])
+    if dists[hi] < 30:
+        return pts[hi:]
+    return pts
+
+
 def _save_course(trail, cal, partial=False):
     trail = _clean_trail(trail)
+    if not partial:
+        trail = _close_loop(trail)
     if len(trail) < 30:
         return
     xs = [q[0] for q in trail]; zs = [q[1] for q in trail]
@@ -285,7 +306,7 @@ def _map_cal(frame):
         _MATCH_T = time.time()
         cand = _match_saved(x, z)
         if cand is not None and not cand.get("partial"):
-            cleaned = _clean_cached(cand["trail"])
+            cleaned = _close_loop(_clean_cached(cand["trail"]))
             _TRAIL.clear()
             _TRAIL.extend(cleaned)
             _CAL = tuple(cand["cal"])
@@ -313,10 +334,20 @@ def _map_cal(frame):
     # Closed loop: back near the start after arc length that
     # covers the bbox. GT7 demo courses are all loops.
     head = pts[:max(3, len(pts) // 10)]
-    if (length > 1.8 * (w + h) and any(
-            math.hypot(x - q[0], z - q[1]) < 30 for q in head)):
-        _CAL = cal
-        _save_course(_TRAIL, cal)
+    dists = [math.hypot(x - q[0], z - q[1]) for q in head]
+    hi = min(range(len(dists)), key=lambda i: dists[i])
+    if length > 1.8 * (w + h) and dists[hi] < 30:
+        # Start the loop at the rejoin point, not the first
+        # collected point: closing to the first point draws a
+        # long chord across the course (see _close_loop).
+        trimmed = pts[hi:]
+        if math.hypot(x - trimmed[-1][0], z - trimmed[-1][1]) > 1:
+            trimmed.append((x, z))
+        _TRAIL.clear()
+        _TRAIL.extend(trimmed)
+        xs = [q[0] for q in trimmed]; zs = [q[1] for q in trimmed]
+        _CAL = (min(xs), max(xs), min(zs), max(zs))
+        _save_course(_TRAIL, _CAL)
         return _CAL
     if len(pts) - _LAST_SAVE_LEN >= 50:
         _LAST_SAVE_LEN = len(pts)
