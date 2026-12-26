@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,6 +23,51 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 _TRAIL = []
 _CAL = None
 _CAL_CAR = None
+_COURSE_FILE = os.path.join(os.path.expanduser("~"), ".gt7tui_courses.json")
+_SAVED = None
+
+
+def _load_courses():
+    global _SAVED
+    if _SAVED is None:
+        try:
+            with open(_COURSE_FILE, encoding="utf-8") as f:
+                _SAVED = json.load(f)
+        except Exception:
+            _SAVED = []
+    return _SAVED
+
+
+def _save_course(trail, cal):
+    # No course ID in telemetry: identify a course by its trail
+    # bbox dimensions + lap length, accumulate across sessions.
+    length = sum(math.hypot(b[0] - a[0], b[1] - a[1])
+                 for a, b in zip(trail, trail[1:]))
+    key = [round(cal[1] - cal[0]), round(cal[3] - cal[2]), round(length)]
+    courses = _load_courses()
+    for c in courses:
+        if all(abs(a - b) < 60 for a, b in zip(c["key"], key)):
+            if len(trail) > len(c["trail"]):
+                c["trail"] = [list(q) for q in trail[::2]]
+                c["cal"] = list(cal)
+            break
+    else:
+        courses.append({"key": key, "cal": list(cal),
+                        "trail": [list(q) for q in trail[::2]]})
+    try:
+        with open(_COURSE_FILE, "w", encoding="utf-8") as f:
+            json.dump(courses, f)
+    except Exception:
+        pass
+
+
+def _match_saved(x, z):
+    for c in _load_courses():
+        cal = c["cal"]
+        if cal[0] - 80 <= x <= cal[1] + 80 and cal[2] - 80 <= z <= cal[3] + 80:
+            if any(math.hypot(x - q[0], z - q[1]) < 60 for q in c["trail"]):
+                return c
+    return None
 
 
 def _map_cal(frame):
@@ -30,14 +76,22 @@ def _map_cal(frame):
     # needs (that was why the dot never settled).
     global _CAL, _CAL_CAR
     x, z = frame.position_xyz.x, frame.position_xyz.z
-    if _CAL_CAR != frame.car_id or (_TRAIL and math.hypot(
+    if _CAL_CAR != frame.car_id or (_TRAIL and _CAL is None and math.hypot(
             x - _TRAIL[-1][0], z - _TRAIL[-1][1]) > 500):
         _TRAIL.clear()
         _CAL = None
         _CAL_CAR = frame.car_id
+        saved = _match_saved(x, z)
+        if saved:
+            _TRAIL.extend(tuple(q) for q in saved["trail"])
+            _CAL = tuple(saved["cal"])
+    if _CAL is not None:
+        # Frozen: keep the first lap only. Appending lap 2+
+        # doubles the line and breaks the map.
+        return _CAL
     if not _TRAIL or math.hypot(x - _TRAIL[-1][0], z - _TRAIL[-1][1]) > 10:
         _TRAIL.append((x, z))
-    if _CAL is None and len(_TRAIL) > 40:
+    if len(_TRAIL) > 40:
         xs = [q[0] for q in _TRAIL]
         zs = [q[1] for q in _TRAIL]
         cal = (min(xs), max(xs), min(zs), max(zs))
@@ -45,8 +99,9 @@ def _map_cal(frame):
                      for q in _TRAIL[:20])
         if closed:
             _CAL = cal
+            _save_course(_TRAIL, cal)
         return cal
-    return _CAL
+    return None
 
 
 def overlay_data(snap) -> dict:
