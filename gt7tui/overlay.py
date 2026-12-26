@@ -244,7 +244,7 @@ _PAGES = {
             </div>
             <div id="dyn" style="flex:1"></div>
           </div>
-          <div class="sec" style="margin-top:4px">SESSION</div>
+          <div class="sec" style="margin-top:4px">BALANCE</div>
           <div class="stack" id="stack"></div>
           <div id="stats"></div>
         </div>""",
@@ -297,14 +297,14 @@ _PAGES = {
             `<div class="tbar" style="margin:1px 0 3px"><i style="position:absolute;top:0;bottom:0;left:${d.beta>=0?50:50+Math.max(-15,d.beta)/15*50}%;width:${Math.abs(Math.max(-15,Math.min(15,d.beta)))/15*50}%;background:${Math.abs(d.beta)>=10?'#f44':'#c8f'}"></i><span class="tick" style="left:50%"></span></div>`+
             row('Pitch/Roll',`${d.pitch.toFixed(1)}°/${d.roll.toFixed(1)}°`)+
                         '';
-          const st=d.stats,i=d.interv;
-          $('stack').innerHTML=
-            `<div style="width:${st.full}%;background:#4c4"></div>`+
-            `<div style="width:${st.brake}%;background:#f44"></div>`+
-            `<div style="width:${st.coast}%;background:#888"></div>`+
-            `<div style="width:${Math.max(0,100-st.full-st.brake-st.coast+st.both)}%;background:#557"></div>`;
+          const i=d.interv;
+          const fr=(d.tyres.FL.temp+d.tyres.FR.temp)/2-(d.tyres.RL.temp+d.tyres.RR.temp)/2;
+          const lr=(d.tyres.FL.temp+d.tyres.RL.temp)/2-(d.tyres.FR.temp+d.tyres.RR.temp)/2;
+          $('stack').innerHTML='';
           $('stats').innerHTML=
-            row('<span style="color:#4c4">Full</span>/<span style="color:#f44">Brake</span>/<span style="color:#aaa">Coast</span>/<span style="color:#88a">Part</span>',`${st.full}/${st.brake}/${st.coast}/${Math.max(0,100-st.full-st.brake-st.coast+st.both)}%`)+
+            row('Temp F-R',`${fr>=0?'+':''}${fr.toFixed(0)}°C`)+
+            row('Temp L-R',`${lr>=0?'+':''}${lr.toFixed(0)}°C`)+
+            row('Peak G',`${d.peak_g[0]} / ${d.peak_g[1]}g`)+
             row('TCS / ASM',`${i.tcs_pct}% x${i.tcs_count} / ${i.asm_pct}% x${i.asm_count}`);
         }"""),
     "/overlay/21-9": _page(
