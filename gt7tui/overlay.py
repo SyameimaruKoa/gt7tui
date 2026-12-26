@@ -184,9 +184,10 @@ def _map_cal(frame):
                 _CAND_CAL = None
                 if not partial:
                     return _CAL
+    state = 2 if frame.brake > 5 else 1 if frame.throttle > 5 else 0
     pts = [q for q in _TRAIL if q]
     if not pts:
-        _TRAIL.append((x, z))
+        _TRAIL.append((x, z, state))
     else:
         jump = math.hypot(x - pts[-1][0], z - pts[-1][1])
         near_i = min(range(len(_TRAIL)),
@@ -200,18 +201,18 @@ def _map_cal(frame):
             # insert in lap order at the nearest point instead of
             # appending at the end (that drew chords / disorder).
             if near_i == 0:
-                _TRAIL.insert(0, (x, z))
+                _TRAIL.insert(0, (x, z, state))
             elif near_i == len(_TRAIL) - 1:
-                _TRAIL.append((x, z))
+                _TRAIL.append((x, z, state))
             else:
-                _TRAIL.insert(near_i + 1, (x, z))
+                _TRAIL.insert(near_i + 1, (x, z, state))
         elif jump > 80:
             # Teleport to somewhere unrelated: break the segment
             # instead of drawing a straight chord across the map.
             _TRAIL.append(None)
-            _TRAIL.append((x, z))
+            _TRAIL.append((x, z, state))
         elif jump > 10:
-            _TRAIL.append((x, z))
+            _TRAIL.append((x, z, state))
     if _TRAIL and None in _TRAIL:
         last = _TRAIL[len(_TRAIL) - 1 - _TRAIL[::-1].index(None) + 1:]
         last_pts = [q for q in last if q]
@@ -552,16 +553,20 @@ _PAGES = {
           const ctx=cv.getContext('2d');ctx.clearRect(0,0,W,H);
           ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=4;ctx.lineJoin='round';ctx.lineCap='round';
           ctx.shadowColor='rgba(0,0,0,.8)';ctx.shadowBlur=4;
-          ctx.beginPath();
-          let prev=null;
+          const cols=['#8cf','#4c4','#f44'];
+          let prev=null,prevState=null;
           for(const q of d.map_trail){
             if(!q){prev=null;continue;}
             const px=ox+q[0]*sc,py=oy+q[1]*sc;
-            if(!prev||Math.hypot(px-prev[0],py-prev[1])>70)ctx.moveTo(px,py);
-            else ctx.lineTo(px,py);
-            prev=[px,py];
+            const st=q.length>2?q[2]:-1;
+            if(prev&&Math.hypot(px-prev[0],py-prev[1])<=70){
+              ctx.beginPath();ctx.moveTo(prev[0],prev[1]);ctx.lineTo(px,py);
+              ctx.strokeStyle=st>=0?cols[st]:'rgba(255,255,255,.95)';
+              ctx.stroke();
+            }
+            prev=[px,py];prevState=st;
           }
-          ctx.stroke();ctx.shadowBlur=0;
+          ctx.shadowBlur=0;
           const px=ox+d.pos_x*sc,py=oy+d.pos_z*sc;
           ctx.fillStyle='#e60012';ctx.strokeStyle='#fff';ctx.lineWidth=2;
           ctx.beginPath();ctx.arc(px,py,8,0,7);ctx.fill();ctx.stroke();
