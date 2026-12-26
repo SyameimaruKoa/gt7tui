@@ -212,8 +212,8 @@ def _page(body: str, render: str, extra_css: str = "") -> bytes:
 
 _PAGES = {
     "/overlay": _page(
-        """<div class="live" id="w-delta" style="position:fixed;left:50%;top:17.5%;
-            transform:translateX(-50%);font-size:28px;background:rgba(10,10,12,.45);border-radius:8px;padding:2px 16px;
+        """<div class="live" id="w-delta" style="position:fixed;left:50%;top:14.5%;
+            transform:translateX(-50%);font-size:28px;background:rgba(10,10,12,.55);padding:2px 14px;border-radius:6px;background:rgba(10,10,12,.45);border-radius:8px;padding:2px 16px;
             text-shadow:0 0 5px #000,0 0 5px #000"></div>
         <div class="panel live" style="position:fixed;left:16px;top:648px;width:300px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
