@@ -253,7 +253,6 @@ _PAGES = {
           document.getElementById('right-panel').style.bottom='270px';
         if(view==='cockpit'){
           document.getElementById('right-panel').style.display='none';
-          document.getElementById('left-panel').style.top='560px';
         }
         function row(k,v){return `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`}
         const tempHist={};function tempArrow(k,t){const h=tempHist[k]||(tempHist[k]=[]);const now=Date.now();h.push([now,t]);while(h.length&&now-h[0][0]>10000)h.shift();const d=t-h[0][1];return d>=2?' <span style="color:#f84">▲</span>':d<=-2?' <span style="color:#48f">▼</span>':''}
