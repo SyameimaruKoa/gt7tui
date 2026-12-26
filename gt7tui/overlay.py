@@ -244,7 +244,7 @@ _PAGES = {
         """function row(k,v){return `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`}
         function tempColor(t){return t<60?'#48f':t<90?'#4c4':t<110?'#fc0':'#f44'}
         function render(d){
-          $('w-delta').innerHTML=deltaHTML(d);
+          $('w-delta').innerHTML=d.delta===null?'':deltaHTML(d);
           $('tyres').innerHTML=['FL','FR','RL','RR'].map(k=>{
             const t=d.tyres[k];
             const tag=t.lock?' LOCK':t.spin?' SPIN':t.hot?' HOT':'';
@@ -259,7 +259,7 @@ _PAGES = {
             (d.fuel_per_lap>0?row('Per lap / left',`${d.fuel_per_lap}L / ~${d.laps_left}`):'');
           cbar('elec-bar',d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4');
           $('elec').innerHTML=
-            row('Elec',d.elec===null?'--':d.elec.toFixed(2))+
+            row('Elec',d.elec===null?'--':d.elec.toFixed(2)+(d.elec>0.05?' ASSIST':d.elec<-0.05?' REGEN':''))+
             (d.engine===null?'':row('Engine',d.engine.toFixed(2)))+
             (d.motors.some(v=>Math.abs(v)>0.005)?row('Motors',d.motors.map(v=>(v>=0?'+':'')+v.toFixed(2)).join(' ')):'')+
             row('ENG',`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ON':'OFF'}</span>`);
@@ -269,7 +269,7 @@ _PAGES = {
           $('gdot').style.left=(50+gx*46)+'%'; $('gdot').style.top=(50-gy*46)+'%';
           $('dyn').innerHTML=
             row('G',`${d.g_lat.toFixed(2)} / ${d.g_long.toFixed(2)}g`)+
-            row('Beta',d.beta.toFixed(1)+'°')+
+            row('Beta',`<span style="color:${Math.abs(d.beta)>=10?'#f44':Math.abs(d.beta)>=5?'#fc0':'#fff'}">${d.beta.toFixed(1)}°</span>`)+
             row('Pitch/Roll',`${d.pitch.toFixed(1)}°/${d.roll.toFixed(1)}°`)+
             row('Bank/Grade',`${d.bank.toFixed(1)}°/${d.grade.toFixed(1)}°`)+
             row('Steer/Yaw',`${d.steer_deg}°/${d.yaw_dps}°/s`);
