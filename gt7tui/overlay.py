@@ -358,11 +358,16 @@ def _map_cal(frame):
         length = sum(math.hypot(b[0] - a[0], b[1] - a[1])
                      for a, b in zip(pts, pts[1:])
                      if math.hypot(b[0] - a[0], b[1] - a[1]) <= 80)
-        coherent = all(math.hypot(b[0] - a[0], b[1] - a[1]) <= 80
-                       for a, b in zip(pts, pts[1:]))
-        # Small courses too: a ~700 m lap is ~70 trail points.
+        steps = [math.hypot(b[0] - a[0], b[1] - a[1])
+                 for a, b in zip(pts, pts[1:])]
+        coherent = (sum(1 for v in steps if v <= 80)
+                    >= 0.95 * max(1, len(steps)))
+        # Closed when back near the early trail after a full lap
+        # of arc length. First-3-points only never fired when
+        # merging inserted points ahead of the start.
+        head = pts[:max(3, len(pts) // 10)]
         closed = (coherent and length > 700 and len(pts) > 60 and any(
-            math.hypot(x - q[0], z - q[1]) < 30 for q in pts[:3]))
+            math.hypot(x - q[0], z - q[1]) < 30 for q in head))
         if closed:
             _CAL = cal
             _save_course(_TRAIL, cal)
