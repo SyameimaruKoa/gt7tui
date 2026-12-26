@@ -184,10 +184,9 @@ def _map_cal(frame):
                 _CAND_CAL = None
                 if not partial:
                     return _CAL
-    state = 2 if frame.brake > 5 else 1 if frame.throttle > 5 else 0
     pts = [q for q in _TRAIL if q]
     if not pts:
-        _TRAIL.append((x, z, state))
+        _TRAIL.append((x, z))
     else:
         jump = math.hypot(x - pts[-1][0], z - pts[-1][1])
         near_i = min(range(len(_TRAIL)),
@@ -201,18 +200,18 @@ def _map_cal(frame):
             # insert in lap order at the nearest point instead of
             # appending at the end (that drew chords / disorder).
             if near_i == 0:
-                _TRAIL.insert(0, (x, z, state))
+                _TRAIL.insert(0, (x, z))
             elif near_i == len(_TRAIL) - 1:
-                _TRAIL.append((x, z, state))
+                _TRAIL.append((x, z))
             else:
-                _TRAIL.insert(near_i + 1, (x, z, state))
+                _TRAIL.insert(near_i + 1, (x, z))
         elif jump > 80:
             # Teleport to somewhere unrelated: break the segment
             # instead of drawing a straight chord across the map.
             _TRAIL.append(None)
-            _TRAIL.append((x, z, state))
+            _TRAIL.append((x, z))
         elif jump > 10:
-            _TRAIL.append((x, z, state))
+            _TRAIL.append((x, z))
     if _TRAIL and None in _TRAIL:
         last = _TRAIL[len(_TRAIL) - 1 - _TRAIL[::-1].index(None) + 1:]
         last_pts = [q for q in last if q]
@@ -553,19 +552,17 @@ _PAGES = {
           const ctx=cv.getContext('2d');ctx.clearRect(0,0,W,H);
           ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=4;ctx.lineJoin='round';ctx.lineCap='round';
           ctx.shadowColor='rgba(0,0,0,.8)';ctx.shadowBlur=4;
-          const cols=['#8cf','#4c4','#f44'];
-          let prev=null,prevState=null;
+          ctx.strokeStyle='rgba(255,255,255,.95)';
+          ctx.beginPath();
+          let prev=null;
           for(const q of d.map_trail){
             if(!q){prev=null;continue;}
             const px=ox+q[0]*sc,py=oy+q[1]*sc;
-            const st=q.length>2?q[2]:-1;
-            if(prev&&Math.hypot(px-prev[0],py-prev[1])<=70){
-              ctx.beginPath();ctx.moveTo(prev[0],prev[1]);ctx.lineTo(px,py);
-              ctx.strokeStyle=st>=0?cols[st]:'rgba(255,255,255,.95)';
-              ctx.stroke();
-            }
-            prev=[px,py];prevState=st;
+            if(!prev||Math.hypot(px-prev[0],py-prev[1])>70)ctx.moveTo(px,py);
+            else ctx.lineTo(px,py);
+            prev=[px,py];
           }
+          ctx.stroke();
           ctx.shadowBlur=0;
           const px=ox+d.pos_x*sc,py=oy+d.pos_z*sc;
           ctx.fillStyle='#e60012';ctx.strokeStyle='#fff';ctx.lineWidth=2;
@@ -602,13 +599,19 @@ _PAGES = {
               `<div style="margin-top:6px;font-size:15px">${d.is_ev?'':`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ENG ON':'ENG OFF'}</span> `}`+
               `<span style="color:#9aa">${d.motors.some(v=>Math.abs(v)>0.005)?d.motors.map((v,i)=>Math.abs(v)>0.005?`M${i} ${v>=0?'+':''}${v.toFixed(2)}`:'').filter(Boolean).join(' '):''}</span>`+
               `<span style="color:#9aa"> ${d.boost_kpa>-99?`Boost ${d.boost_kpa}kPa `:''}OilP ${d.oilp_bar}bar</span></div>`,300):'')+
-            grp('DYNAMICS',`<div style="display:grid;grid-template-columns:1fr 1fr;gap:3px 20px;font-size:16px">`+
+            grp('DYNAMICS',`<div style="display:flex;gap:12px;align-items:center">`+
+              `<div style="position:relative;width:68px;height:68px;flex:none;border:1px solid rgba(255,255,255,.3);border-radius:50%">`+
+              `<div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.2)"></div>`+
+              `<div style="position:absolute;top:50%;left:0;right:0;height:1px;background:rgba(255,255,255,.2)"></div>`+
+              `<div style="position:absolute;left:25%;top:25%;width:50%;height:50%;border:1px solid rgba(255,255,255,.18);border-radius:50%"></div>`+
+              `<div style="position:absolute;width:11px;height:11px;border-radius:50%;transform:translate(-50%,-50%);left:${50+Math.max(-1,Math.min(1,d.g_lat/2))*46}%;top:${50-Math.max(-1,Math.min(1,d.g_long/2))*46}%;background:${Math.hypot(d.g_lat,d.g_long)>=1.5?'#f44':Math.hypot(d.g_lat,d.g_long)>=1?'#fc0':'#8cf'}"></div></div>`+
+              `<div style="display:grid;grid-template-columns:1fr 1fr;gap:3px 16px;font-size:15px;flex:1">`+
               `<span><span style="color:#9aa">G</span> ${d.g_lat.toFixed(2)} / ${d.g_long.toFixed(2)}g</span>`+
               `<span><span style="color:#9aa">Beta</span> <b style="color:${Math.abs(d.beta)>=10?'#f44':Math.abs(d.beta)>=5?'#fc0':'#fff'}">${d.beta.toFixed(1)}°</b></span>`+
               `<span><span style="color:#9aa">Bank/Grade</span> ${d.bank.toFixed(1)}° / ${d.grade.toFixed(1)}°</span>`+
               `<span><span style="color:#9aa">Yaw</span> ${d.yaw_dps}°/s</span>`+
               `<span><span style="color:#9aa">Pitch/Roll</span> ${d.pitch.toFixed(1)}° / ${d.roll.toFixed(1)}°</span>`+
-              `<span><span style="color:#9aa">Ride</span> ${d.ride_mm}mm</span></div>`,430);
+              `<span><span style="color:#9aa">Ride</span> ${d.ride_mm}mm</span></div></div>`,500);
         }
         function render(d){
           const pit=!!d.pit;
