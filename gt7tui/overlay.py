@@ -199,8 +199,8 @@ _PAGES = {
     "/overlay": _page(
         """<div class="live" id="w-delta" style="position:fixed;left:56.5%;top:22.5%;
             font-size:24px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" style="position:fixed;left:19%;top:78.5%;width:160px;
-            font-size:15px;line-height:1.35;text-shadow:0 0 5px #000,0 0 5px #000;
+        <div class="live" style="position:fixed;left:19%;top:79%;width:170px;
+            font-size:14px;line-height:1.5;white-space:nowrap;text-shadow:0 0 5px #000,0 0 5px #000;
             display:grid;grid-template-columns:1fr 1fr">
           <div id="t-FL"></div><div id="t-FR"></div>
           <div id="t-RL"></div><div id="t-RR"></div>
@@ -223,7 +223,7 @@ _PAGES = {
             const t=d.tyres[k];
             const cls=t.lock?'lock':t.spin?'spin':t.hot?'hot':'';
             $('t-'+k).innerHTML=`<span class="num ${cls}">${t.temp}°C</span>`+
-              `<br>${t.slip===null?'--':t.slip.toFixed(2)}`;
+              ` ${t.slip===null?'--':t.slip.toFixed(2)}`;
           }
           $('fuel').innerHTML=d.is_ev?`Charge<br><span class="num">${d.fuel}</span>`:
             (d.fuel_per_lap>0?`<span class="num">${d.fuel_per_lap}</span>L/lap<br>~${d.laps_left}laps`:
