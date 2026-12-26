@@ -559,6 +559,13 @@ class CourseStore:
 
     def _try_resume_partial(self, x, z, y):
         best = None
+        if self.pending_partial:
+            ct = clean_trail(self.pending_partial)
+            if len(ct) >= 30:
+                k = min(range(len(ct)),
+                        key=lambda i: _dist(ct[i], (x, z, y)))
+                if _dist(ct[k], (x, z, y)) < 25:
+                    best = (ct, k)
         for c in self.courses:
             if not c.get("partial"):
                 continue
