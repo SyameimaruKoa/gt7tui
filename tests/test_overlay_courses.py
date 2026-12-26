@@ -263,6 +263,37 @@ class ShortcutVariantTest(unittest.TestCase):
                 delta=0.1 * courses.trail_length(variant))
 
 
+class MisidentificationTest(unittest.TestCase):
+    def test_overlapping_course_does_not_discard_learning(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "courses.json")
+            clock = FakeClock()
+            store = courses.CourseStore(path, clock=clock)
+            base = loop_points(span=2 * math.pi)
+            # Another course overlapping the variant section.
+            other = [(x + 650.0, z, y) for x, z, y in base]
+            store.save_complete(base)
+            store.save_complete(other)
+            store._adopt(store.courses[0],
+                         store.reconstruct(store.courses[0]))
+            store.car_id = 1
+            # Drive the variant: bump out toward the other
+            # course's coordinates, then keep going.
+            deviated = False
+            for x, z, y in loop_points(variant=True, span=2.2):
+                clock.t += 0.2
+                store.update(frame(x, z, y=y))
+                if not store.frozen:
+                    deviated = True
+                if deviated and store.frozen:
+                    # Frozen only acceptable on the variant
+                    # itself, never back on base/other.
+                    self.assertFalse(courses.same_trail(
+                        store.trail, base))
+                    self.assertFalse(courses.same_trail(
+                        store.trail, other))
+
+
 class OverlayServerTest(unittest.TestCase):
     def test_data_route_serves_json(self):
         import urllib.request

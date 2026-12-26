@@ -512,12 +512,20 @@ class CourseStore:
         self.cal = bbox(self.trail)
         self.display_cal = self.cal
         self.dev_count = 0
-        # Rejection lasts only until another layout is
-        # adopted, so switching back re-adopts.
-        self.rejected.clear()
+        self.on_layout_hits = 0
+        # Rejections persist through adoption: a momentary
+        # misidentification (another course whose coordinates
+        # overlap) must not resurrect the layout the car just
+        # deviated from and discard the learning in progress.
+        # They clear on car change, teleport, or completion.
         return self.cal
 
     def _try_adopt(self, x, z, y):
+        # While learning a variant (something was rejected),
+        # require collected evidence before adopting anything:
+        # a short seed near an overlapping course is not proof.
+        if self.rejected and len(self.trail) < 15:
+            return None
         for entry, trail in sorted(
                 self._candidates_at(x, z, y),
                 key=lambda et: -len(et[1])):
@@ -526,7 +534,7 @@ class CourseStore:
             # learned, not this layout.
             if len(self.trail) >= 15 and any(
                     dist_to_trail(q[0], q[1], sparse(trail), q[2]) > 25
-                    for q in self.trail[::max(1, len(self.trail) // 30)]):
+                    for q in self.trail[-30:]):
                 continue
             return self._adopt(entry, trail)
         return None
@@ -596,6 +604,14 @@ class CourseStore:
                     return self.cal
             else:
                 self.dev_count = 0
+                # Sustained on-layout driving (5 s of sampler
+                # hits) ends the learning episode: rejections
+                # from it no longer apply. A momentary
+                # misidentification deviates again before this.
+                self.on_layout_hits = getattr(
+                    self, "on_layout_hits", 0) + 1
+                if self.on_layout_hits >= 25:
+                    self.rejected.clear()
                 return self.cal
 
         # Collecting: adopt a saved complete layout if on one.
@@ -651,6 +667,7 @@ class CourseStore:
             entry = self.save_complete(trimmed)
             if entry is not None:
                 self.pending_partial = None
+                self.rejected.clear()
                 return self._adopt(entry, self.reconstruct(entry)
                                    if entry.get("diff") is not None
                                    else trimmed)
