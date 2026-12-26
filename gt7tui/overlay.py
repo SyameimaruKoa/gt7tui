@@ -249,9 +249,9 @@ def _map_cal(frame):
         _REJECTED_TRAILS.clear()
     pts = [q for q in _TRAIL if q]
     if _CAL is not None:
-        if pts and _dist_to_trail(x, z, _sparse(pts)) > 25:
+        if pts and _dist_to_trail(x, z, pts) > 15:
             _DEV_COUNT += 1
-            if _DEV_COUNT >= 5:
+            if _DEV_COUNT >= 3:
                 _reject(pts)
                 _CAL = None
                 _TRAIL.clear()
