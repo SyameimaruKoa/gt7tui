@@ -287,7 +287,7 @@ _PAGES = {
           document.getElementById('left-panel').style.display='block';
           document.getElementById('right-panel').style.display='block';
           $('w-delta').innerHTML=(d.auto||d.delta===null||Math.abs(d.delta)>10)?'':deltaHTML(d);$('w-delta').style.display=(!d.auto&&d.delta!==null&&Math.abs(d.delta)<=10)?'block':'none';
-          const md=$('w-mapdot');if(md&&d.pos_x!==undefined){
+          const md=$('w-mapdot');if(md&&!d.auto)md.style.display='none';if(md&&d.auto&&d.pos_x!==undefined){
             window._trail=window._trail||[];const tr=window._trail;
             if(!tr.length||Math.hypot(d.pos_x-tr[tr.length-1][0],d.pos_z-tr[tr.length-1][1])>20)tr.push([d.pos_x,d.pos_z]);
             if(tr.length>4){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
