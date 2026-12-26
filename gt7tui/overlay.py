@@ -259,7 +259,7 @@ _PAGES = {
           $('elec').innerHTML=
             row('Elec',d.elec===null?'--':d.elec.toFixed(2))+
             (d.engine===null?'':row('Engine',d.engine.toFixed(2)))+
-            row('Motors',d.motors.map(v=>(v>=0?'+':'')+v.toFixed(2)).join(' '))+
+            (d.motors.some(v=>Math.abs(v)>0.005)?row('Motors',d.motors.map(v=>(v>=0?'+':'')+v.toFixed(2)).join(' ')):'')+
             row('ENG',`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ON':'OFF'}</span>`);
           $('pow').innerHTML=
             row('Boost / OilP',`${d.boost_kpa}kPa / ${d.oilp_bar}bar`);
