@@ -378,8 +378,13 @@ def _map_cal(frame):
         # of arc length. First-3-points only never fired when
         # merging inserted points ahead of the start.
         head = pts[:max(3, len(pts) // 10)]
-        closed = (coherent and length > 700 and len(pts) > 60 and any(
-            math.hypot(x - q[0], z - q[1]) < 30 for q in head))
+        # A closed loop's arc length must cover its bbox: a
+        # partial lap returning near an early point (hairpin)
+        # is not a complete course. GT7 has no non-loop courses.
+        w = cal[1] - cal[0]; h = cal[3] - cal[2]
+        closed = (coherent and length > 700 and len(pts) > 60
+                  and length > 1.8 * (w + h) and any(
+                      math.hypot(x - q[0], z - q[1]) < 30 for q in head))
         if closed:
             _CAL = cal
             _save_course(_TRAIL, cal)
