@@ -447,7 +447,21 @@ class CourseStore:
             return None
         trail = rotate_loop(trail)
         for c in self._complete_entries():
-            if same_trail(trail, self.reconstruct(c)):
+            ct = self.reconstruct(c)
+            if same_trail(trail, ct) or (
+                    frac_on(trail, ct, th=25) >= 0.995
+                    and frac_on(ct, trail, th=25) >= 0.995):
+                # Same layout learned again (gaps made the
+                # strict test fail): merge into the existing
+                # entry, keeping whichever trail has fewer
+                # packet-loss gaps.
+                def gaps(t):
+                    return sum(1 for a, b in zip(t, t[1:])
+                               if _dist(a, b) > 35)
+                if gaps(trail) < gaps(ct) and c.get("trail"):
+                    c["trail"] = [list(q) for q in trail]
+                    c["key"] = course_key(trail)
+                    c["cal"] = list(bbox(trail))
                 self._drop_contained_partials(trail)
                 self.dirty = True
                 self._write()
