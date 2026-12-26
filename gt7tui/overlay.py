@@ -248,8 +248,8 @@ def _map_cal(frame):
         _CAND = _match_saved(x, z)
         _CAND_HITS = [(x, z)] if _CAND else []
         _CAND_CAL = None
-    if _CAL is not None:
-        # Frozen: keep the first lap only. But if the car is far
+    if _CAL is not None or len(pts) > 60:
+        # Frozen or adopted: keep the first lap only. But if the car is far
         # from every trail point, the frozen/saved course is the
         # wrong one (false match / early close): reset and relearn.
         if pts and _dist_to_trail(x, z, _sparse(pts)) > 25:
@@ -269,12 +269,13 @@ def _map_cal(frame):
                 _CAL_KEY = None
                 _DEV_COUNT = 0
                 _LAST_SAVE_LEN = 0
-            else:
+            elif _CAL is not None:
                 return _CAL
         else:
             _DEV_COUNT = 0
             _DEV_PTS.clear()
-            return _CAL
+            if _CAL is not None:
+                return _CAL
     global _MATCH_T
     if _CAL is None and _CAND is None and time.time() - _MATCH_T > 1.0:
         # Retry: the first frame may miss the saved trail (line /
