@@ -711,6 +711,9 @@ _PAGES = {
           const px=ox+d.pos_x*sc,py=oy+d.pos_z*sc;
           ctx.fillStyle='#e60012';ctx.strokeStyle='#fff';ctx.lineWidth=2;
           ctx.beginPath();ctx.arc(px,py,8,0,7);ctx.fill();ctx.stroke();
+          ctx.font='bold 20px sans-serif';
+          ctx.fillStyle=d.map_frozen?'#4f4':'#fc0';
+          ctx.fillText(d.map_frozen?'COMPLETE':'LEARNING',14,28);
         }
         function renderDemo(d){
           updateMapDot(d);
