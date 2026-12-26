@@ -452,7 +452,10 @@ _PAGES = {
           const trails=[d.map_trail].concat(
             (d.map_candidates||[]).length>=2?d.map_candidates:[]);
           let x0=1e18,x1=-1e18,z0=1e18,z1=-1e18;
-          for(const tr of trails)for(const q of tr){if(!q)continue;
+          const calPts=[[cal[0],cal[2],y0],[cal[1],cal[2],y0],
+            [cal[0],cal[3],y0],[cal[1],cal[3],y0]];
+          for(const tr of trails.concat([calPts]))
+            for(const q of tr){if(!q)continue;
             const p=raw(q);
             x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);
             z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1]);}
