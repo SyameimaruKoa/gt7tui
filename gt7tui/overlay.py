@@ -129,12 +129,12 @@ def overlay_data(snap) -> dict:
 _CSS = """
 body{margin:0;background:transparent;color:#fff;
  font-family:'Helvetica Neue',Arial,'Segoe UI',sans-serif;overflow:hidden}
-.panel{background:rgba(10,10,12,.72);padding:6px 12px 7px;letter-spacing:.02em}
+.panel{background:rgba(10,10,12,.72);padding:8px 12px 9px;border-radius:8px;letter-spacing:.02em}
 .panel .lbl{color:#b8bcc2;font-size:.62em;letter-spacing:.14em;text-transform:uppercase}
 .bar{height:10px;background:#333;border-radius:3px;position:relative}
 .bar>i{position:absolute;top:0;bottom:0;border-radius:3px}
 .num{font-weight:bold}
-.tcard{background:rgba(255,255,255,.06);border-radius:6px;padding:4px 8px}.tbar{height:5px;background:rgba(255,255,255,.15);border-radius:3px;margin-top:3px}.tbar i{display:block;height:100%;border-radius:3px}.stack{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:3px 0}.sec{color:#9aa;font-size:13px;letter-spacing:2px;margin:10px 0 3px}.sec:first-child{margin-top:0}.row{display:flex;justify-content:space-between;gap:12px}.row .k{color:#9aa}.row .v{font-variant-numeric:tabular-nums;text-align:right}.lamp{display:inline-block;padding:0 7px;background:rgba(255,255,255,.14);color:#9aa0a8;font-size:.8em;letter-spacing:.1em}
+.tcard{background:rgba(255,255,255,.06);border-radius:6px;padding:4px 8px}.tbar{height:5px;background:rgba(255,255,255,.15);border-radius:3px;margin-top:3px}.tbar i{display:block;height:100%;border-radius:3px}.stack{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:3px 0}.sec{color:#9aa;border-bottom:1px solid rgba(255,255,255,.14);padding-bottom:2px;font-size:13px;letter-spacing:2px;margin:10px 0 3px}.sec:first-child{margin-top:0}.row{display:flex;justify-content:space-between;gap:12px}.row .k{color:#9aa}.row .v{font-variant-numeric:tabular-nums;text-align:right}.lamp{display:inline-block;padding:0 7px;background:rgba(255,255,255,.14);color:#9aa0a8;font-size:.8em;letter-spacing:.1em}
 .lamp.on{background:#e60012;color:#fff;font-weight:bold}
 .lock{color:#f44}.spin{color:#fa0}.hot{color:#f44}
 #waiting{position:fixed;inset:0;display:none;align-items:center;
