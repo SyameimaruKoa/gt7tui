@@ -19,8 +19,12 @@ COURSE_FILE = os.path.join(_PROJECT_DIR, "gt7tui_courses.json")
 PERIODIC_SAVE_S = 30.0
 POINT_SPACING_M = 10.0
 TELEPORT_M = 300.0
-DEVIATION_M = 15.0
-DEVIATION_HITS = 5
+# Demo driving repeats the learned line within ~1 m, so
+# 8 m sustained for 3 sampler hits (0.6 s) is already a
+# different layout. 15 m x 5 missed short variant links
+# (a brief chicane bypass) entirely.
+DEVIATION_M = 8.0
+DEVIATION_HITS = 3
 MATCH_M = 40.0
 
 
