@@ -316,14 +316,9 @@ _PAGES = {
           // scaled independently (the game map stretches the
           // course into its rect; verified shape match).
           const mx=100,mw=410,my=420,mh=85;
-          window._dotTarget=[mx+(d.pos_x-x0)/Math.max(x1-x0,1)*mw,
-                             my+(d.pos_z-z0)/Math.max(z1-z0,1)*mh];
+          md.style.left=(mx+(d.pos_x-x0)/Math.max(x1-x0,1)*mw)+'px';
+          md.style.top=(my+(d.pos_z-z0)/Math.max(z1-z0,1)*mh)+'px';
           md.style.display='block';
-          if(!window._dotAnim){window._dotAnim=true;window._dotCur=window._dotTarget.slice();
-            const step=()=>{const t=window._dotTarget,c=window._dotCur;
-              if(t&&c){c[0]+=(t[0]-c[0])*0.25;c[1]+=(t[1]-c[1])*0.25;
-                md.style.left=c[0]+'px';md.style.top=c[1]+'px';}
-              requestAnimationFrame(step);};requestAnimationFrame(step);}
         }
         function renderDemo(d){
           updateMapDot(d);
