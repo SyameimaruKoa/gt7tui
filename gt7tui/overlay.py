@@ -460,7 +460,24 @@ _PAGES = {
           const sc=Math.min((W-pad*2)/Math.max(x1-x0,1),(H-pad*2)/Math.max(z1-z0,1));
           const ox=W/2-(x0+x1)/2*sc, oy=H/2-(z0+z1)/2*sc;
           const proj=q=>{const p=raw(q);return [ox+p[0]*sc,oy+p[1]*sc];};
-          const ctx=cv.getContext('2d');ctx.clearRect(0,0,W,H);
+          const ctx=cv.getContext('2d');
+          // Trail layer cache: redrawing hundreds of
+          // shadowed segments at 20 Hz starves the OBS
+          // browser page. Redraw only when the trail
+          // itself changes; the dot still moves each tick.
+          const tr0=d.map_trail;
+          const sig=tr0.length+'|'+tr0[0]+'|'+tr0[tr0.length-1]
+            +'|'+d.map_frozen+'|'+((d.map_candidates||[]).length);
+          if(window._mapSig===sig&&window._mapCache){
+            ctx.clearRect(0,0,W,H);
+            ctx.drawImage(window._mapCache,0,0);
+            const p=proj([d.pos_x,d.pos_z,d.pos_y||y0]);
+            ctx.fillStyle='#e60012';ctx.strokeStyle='#fff';ctx.lineWidth=2;
+            ctx.beginPath();ctx.arc(p[0],p[1],8,0,7);ctx.fill();ctx.stroke();
+            return;
+          }
+          window._mapSig=sig;
+          ctx.clearRect(0,0,W,H);
           ctx.lineJoin='round';ctx.lineCap='round';
           const path=(tr,close)=>{
             ctx.beginPath();let prev=null,prevQ=null;
@@ -504,6 +521,12 @@ _PAGES = {
           ctx.font='bold 20px sans-serif';
           ctx.fillStyle=d.map_frozen?'#4f4':'#fc0';
           ctx.fillText(d.map_frozen?'COMPLETE':'LEARNING',14,28);
+          if(!window._mapCache){
+            window._mapCache=document.createElement('canvas');
+            window._mapCache.width=W;window._mapCache.height=H;
+          }
+          const mc=window._mapCache.getContext('2d');
+          mc.clearRect(0,0,W,H);mc.drawImage(cv,0,0);
         }
         function renderDemo(d){
           updateMapDot(d);
