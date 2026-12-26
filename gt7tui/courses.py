@@ -695,7 +695,7 @@ class CourseStore:
             adopted = self._try_adopt(x, z, y)
             if adopted is not None:
                 return adopted
-            if not self.trail:
+            if len(self.trail) <= 1:
                 self._try_resume_partial(x, z, y)
 
         if not self.trail:
