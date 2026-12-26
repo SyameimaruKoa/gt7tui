@@ -72,7 +72,13 @@ def _save_course(trail, cal, partial=False):
     courses = _load_courses()
     merged = None
     for c in courses:
-        if _same_trail(trail, _clean_trail(c["trail"])):
+        ct = _clean_trail(c["trail"])
+        # Partial saves grow by inclusion: a 50-point partial is
+        # contained in the 100-point one, not _same_trail. Merge
+        # by containment or every save spawns a new entry.
+        if (_same_trail(trail, ct)
+                or _frac_on(ct, trail, th=25) > 0.9
+                or _frac_on(trail, ct, th=25) > 0.9):
             if merged is None:
                 merged = c
                 if len(trail) >= len(c["trail"]) or not partial:
