@@ -140,13 +140,21 @@ def _dist_to_trail(x, z, trail):
     return best
 
 
+def _sparse(trail, limit=200):
+    pts = [q for q in trail if q]
+    if len(pts) <= limit:
+        return pts
+    step = len(pts) / limit
+    return [pts[int(i * step)] for i in range(limit)]
+
+
 def _frac_on(trail, target, th=12.0):
     pts = [q for q in trail if q]
     sample = pts[::max(1, len(pts) // 60)]
     if not sample:
         return 0.0
     return (sum(1 for q in sample
-                if _dist_to_trail(q[0], q[1], target) < th)
+                if _dist_to_trail(q[0], q[1], _sparse(target)) < th)
             / len(sample))
 
 
@@ -154,6 +162,16 @@ def _same_trail(a, b):
     # Same course/variant (incl. a partial contained in a longer
     # trail): >99% of sampled points within 12 m. Chicane vs
     # no-chicane measured 96.7% -- distinct.
+    pa = [q for q in a if q]; pb = [q for q in b if q]
+    if not pa or not pb:
+        return False
+    # Bbox prefilter: different courses never reach the
+    # point-to-trail math (that was seconds per /data poll).
+    if (abs(min(q[0] for q in pa) - min(q[0] for q in pb)) > 200
+            or abs(max(q[0] for q in pa) - max(q[0] for q in pb)) > 200
+            or abs(min(q[1] for q in pa) - min(q[1] for q in pb)) > 200
+            or abs(max(q[1] for q in pa) - max(q[1] for q in pb)) > 200):
+        return False
     return _frac_on(a, b) > 0.99 or _frac_on(b, a) > 0.99
 
 
@@ -177,7 +195,7 @@ def _match_saved(x, z):
         cal = (min(xs), max(xs), min(zs), max(zs))
         if cal[0] - 40 <= x <= cal[1] + 40 and \
                 cal[2] - 40 <= z <= cal[3] + 40:
-            if _dist_to_trail(x, z, cleaned) < 40:
+            if _dist_to_trail(x, z, _sparse(cleaned)) < 40:
                 return c
     return None
 
@@ -219,7 +237,7 @@ def _map_cal(frame):
         # Frozen: keep the first lap only. But if the car is far
         # from every trail point, the frozen/saved course is the
         # wrong one (false match / early close): reset and relearn.
-        if pts and _dist_to_trail(x, z, pts) > 25:
+        if pts and _dist_to_trail(x, z, _sparse(pts)) > 25:
             _DEV_COUNT += 1
             _DEV_PTS.append((x, z))
             if _DEV_COUNT >= 5:
@@ -257,7 +275,7 @@ def _map_cal(frame):
         # Unknown-course guard: a saved map is adopted only after
         # the car stays on its trail at 3 points >150 m apart.
         # Until then the fresh trail below is what gets drawn.
-        if _dist_to_trail(x, z, cleaned) > 40:
+        if _dist_to_trail(x, z, _sparse(cleaned)) > 40:
             _CAND_DEV += 1
             if _CAND_DEV >= 5:
                 _reject(cleaned)
@@ -355,7 +373,7 @@ def _map_candidates(frame):
         cleaned = _clean_cached(c["trail"])
         if len(cleaned) < 30 or _is_rejected(cleaned):
             continue
-        if _dist_to_trail(x, z, cleaned) < 40:
+        if _dist_to_trail(x, z, _sparse(cleaned)) < 40:
             out.append(cleaned[::max(1, len(cleaned) // 400)])
     _CAND_LIST = out
     return out
