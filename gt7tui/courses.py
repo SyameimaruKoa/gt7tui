@@ -667,6 +667,12 @@ class CourseStore:
                             > POINT_SPACING_M):
                         self.repair_points.append((x, z, y))
                     if _dist((x, z, y), self.trail[i + 1]) < 25:
+                        rp = self.repair_points
+                        if max((_dist(a, b) for a, b
+                                in zip(rp, rp[1:])), default=0) > 300:
+                            self.repair_gap = None
+                            self.repair_points = []
+                            return self.cal
                         merged = (self.trail[:i + 1]
                                   + self.repair_points
                                   + self.trail[i + 1:])
