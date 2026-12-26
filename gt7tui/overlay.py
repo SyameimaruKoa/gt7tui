@@ -310,8 +310,6 @@ def _map_candidates(frame):
     # Ambiguous identification only; throttled, this runs on the
     # 100 ms /data poll and the trail math is not cheap.
     global _CAND_LIST, _CAND_LIST_T
-    if _CAL is not None:
-        return []
     now = time.time()
     if now - _CAND_LIST_T < 1.0:
         return _CAND_LIST
