@@ -199,20 +199,32 @@ _PAGES = {
     "/overlay": _page(
         """<div class="live" id="w-delta" style="position:fixed;left:56%;top:22.5%;
             font-size:24px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" style="position:fixed;left:21%;top:1.5%;
-            font-size:18px;line-height:1.4;text-shadow:0 0 5px #000,0 0 5px #000">
-          <div id="elec"></div>
-          <div>G <span class="num" id="g"></span>
-               Beta <span class="num" id="beta"></span></div>
+        <div class="live" id="t-FL" style="position:fixed;left:17.5%;bottom:9.5%;
+            font-size:16px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
+        <div class="live" id="t-FR" style="position:fixed;left:24.5%;bottom:9.5%;
+            font-size:16px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
+        <div class="live" id="t-RL" style="position:fixed;left:17.5%;bottom:1.5%;
+            font-size:16px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
+        <div class="live" id="t-RR" style="position:fixed;left:24.5%;bottom:1.5%;
+            font-size:16px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
+        <div class="live" style="position:fixed;left:30.5%;bottom:1.5%;
+            font-size:17px;line-height:1.4;text-shadow:0 0 5px #000,0 0 5px #000">
+          <div id="fuel"></div><div id="elec"></div>
         </div>
-        <div class="live" id="tyres" style="position:fixed;left:11%;bottom:1.5%;
-            font-size:17px;line-height:1.4;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" id="fuel" style="position:fixed;left:30.5%;bottom:1.5%;
-            font-size:18px;text-shadow:0 0 5px #000,0 0 5px #000"></div>""",
+        <div class="live" style="position:fixed;right:1%;bottom:9%;
+            font-size:17px;text-align:right;text-shadow:0 0 5px #000,0 0 5px #000">
+          G <span class="num" id="g"></span><br>
+          Beta <span class="num" id="beta"></span>
+        </div>""",
         """function render(d){
           $('w-delta').innerHTML=deltaHTML(d);
           $('elec').innerHTML=elecHTML(d);
-          $('tyres').innerHTML=tyresHTML(d);
+          for(const k of ['FL','FR','RL','RR']){
+            const t=d.tyres[k];
+            const cls=t.lock?'lock':t.spin?'spin':t.hot?'hot':'';
+            $('t-'+k).innerHTML=`<span class="num ${cls}">${t.temp}°C</span>`+
+              ` ${t.slip===null?'--':t.slip.toFixed(2)}`;
+          }
           $('fuel').innerHTML=fuelHTML(d);
           $('g').textContent=d.g_lat.toFixed(2)+' / '+d.g_long.toFixed(2)+'g';
           $('beta').textContent=d.beta.toFixed(1)+'°';
