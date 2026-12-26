@@ -83,12 +83,24 @@ def _save_course(trail, cal, partial=False):
     if merged is None:
         courses.append({"key": key, "cal": list(cal), "partial": partial,
                         "trail": [list(q) for q in trail]})
+        if not partial:
+            courses[:] = [c for c in courses
+                          if not (c.get("partial")
+                                  and _frac_on(_clean_trail(c["trail"]),
+                                               trail, th=25) > 0.9)]
     else:
         # Collapse duplicate partials of the same course/variant:
         # they were the re-adoption source after a rejection.
+        # Drop partials contained in the merged trail too: a
+        # subset partial is not _same_trail, so it survived and
+        # kept competing with the complete course.
         courses[:] = [c for c in courses if c is merged
-                      or not _same_trail(_clean_trail(c["trail"]),
-                                         _clean_trail(merged["trail"]))]
+                      or not (_same_trail(_clean_trail(c["trail"]),
+                                          _clean_trail(merged["trail"]))
+                              or (c.get("partial")
+                                  and _frac_on(_clean_trail(c["trail"]),
+                                               _clean_trail(merged["trail"]),
+                                               th=25) > 0.9))]
     try:
         with open(_COURSE_FILE, "w", encoding="utf-8") as f:
             json.dump(courses, f)
