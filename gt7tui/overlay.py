@@ -417,11 +417,17 @@ def _map_sampler(store):
             if time.time() - snap.last_packet_time > 5.0:
                 continue
             cal = _map_cal(frame)
+            cands = _map_candidates(frame)
+            trail = list(_TRAIL[::max(1, len(_TRAIL) // 400)])
+            # Exactly one candidate: unambiguous, show it at once.
+            # Several: ambiguous, show none as the main line.
+            if len(trail) < 15 and len(cands) == 1:
+                trail = cands[0]
             _MAP_CACHE = {
                 "map_cal": cal,
                 "map_frozen": _CAL is not None,
-                "map_trail": list(_TRAIL[::max(1, len(_TRAIL) // 400)]),
-                "map_candidates": _map_candidates(frame),
+                "map_trail": trail,
+                "map_candidates": cands,
             }
         except Exception:
             pass
@@ -729,7 +735,6 @@ _PAGES = {
           const cv=$('demo-map');if(!cv)return;
           const md=$('w-mapdot');if(md)md.style.display='none';
           if(!d.auto){cv.style.display='none';window._mapShown=false;return;}
-          if((!d.map_trail||d.map_trail.length<15)&&(d.map_candidates||[]).length>=1)d.map_trail=d.map_candidates[0];
           if(!d.map_trail||d.map_trail.length<15){if(!window._mapShown)cv.style.display='none';return;}
           window._mapShown=true;
           cv.style.display='block';
