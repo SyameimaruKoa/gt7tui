@@ -357,7 +357,7 @@ _PAGES = {
             transform:translateX(-50%);font-size:28px;background:rgba(10,10,12,.55);padding:2px 14px;border-radius:6px;background:rgba(10,10,12,.45);border-radius:8px;padding:2px 16px;
             text-shadow:0 0 5px #000,0 0 5px #000"></div>
         <div class="live" id="w-mapdot" style="display:none;position:fixed;left:0;top:0;width:12px;height:12px;border-radius:50%;background:#e60012;border:2px solid #fff;transform:translate(-50%,-50%);z-index:5"></div>
-        <canvas class="live" id="demo-map" width="280" height="380" style="display:none;position:fixed;left:170px;top:290px;background:transparent"></canvas>
+        <canvas class="live" id="demo-map" width="265" height="370" style="display:none;position:fixed;left:185px;top:300px;background:transparent"></canvas>
         <div class="live" id="demo-extra" style="display:none;position:fixed;left:36px;top:690px;width:560px;box-sizing:border-box;background:rgba(10,10,12,.78);border-radius:8px;padding:12px 18px;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000"></div>
         <div class="live" id="demo-strip" style="display:none;position:fixed;left:16px;right:16px;top:950px;height:122px;box-sizing:border-box;background:rgba(10,10,12,.88);border-radius:8px;padding:6px 18px;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000"></div>
         <div class="panel live" id="left-panel" style="position:fixed;left:16px;top:648px;width:245px;
@@ -410,7 +410,7 @@ _PAGES = {
           const tr=d.map_trail;
           let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
           for(const q of tr){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);z0=Math.min(z0,q[1]);z1=Math.max(z1,q[1]);}
-          const W=cv.width,H=cv.height,pad=24;
+          const W=cv.width,H=cv.height,pad=8;
           const sc=Math.min((W-pad*2)/Math.max(x1-x0,1),(H-pad*2)/Math.max(z1-z0,1));
           const ox=W/2-(x0+x1)/2*sc, oy=H/2-(z0+z1)/2*sc;
           const ctx=cv.getContext('2d');ctx.clearRect(0,0,W,H);
@@ -461,16 +461,7 @@ _PAGES = {
               (d.engine===null?'':`<div style="display:flex;align-items:center;gap:8px;font-size:16px;margin-top:8px"><span style="width:52px;color:#9aa">Engine</span>${cbarHTML(d.engine,1.5,d.engine>=0?'#fa4':'#48f')}<span style="width:40px;text-align:right">${d.engine.toFixed(2)}</span></div>`)+
               `<div style="margin-top:8px;font-size:16px">${d.is_ev?'':`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ENG ON':'ENG OFF'}</span> `}`+
               `<span style="color:#9aa">${d.motors.some(v=>Math.abs(v)>0.005)?d.motors.map((v,i)=>Math.abs(v)>0.005?`M${i} ${v>=0?'+':''}${v.toFixed(2)}`:'').filter(Boolean).join(' '):''}</span>`+
-              `<div style="color:#9aa;font-size:16px;margin-top:4px">${d.boost_kpa>-99?`Boost ${d.boost_kpa}kPa `:''}OilP ${d.oilp_bar}bar Clutch ${d.clutch_pct}%</div></div>`,500):'')+
-            grp('DYNAMICS',`<div style="display:flex;gap:14px;align-items:center"><div style="position:relative;width:72px;height:72px;flex:none;border:1px solid rgba(255,255,255,.25);border-radius:50%">`+
-              `<div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.2)"></div><div style="position:absolute;top:50%;left:0;right:0;height:1px;background:rgba(255,255,255,.2)"></div>`+
-              `<div style="position:absolute;left:25%;top:25%;width:50%;height:50%;border:1px solid rgba(255,255,255,.18);border-radius:50%"></div>`+
-              `<div style="position:absolute;width:11px;height:11px;border-radius:50%;background:${Math.hypot(d.g_lat,d.g_long)>=1.5?'#f44':Math.hypot(d.g_lat,d.g_long)>=1?'#fc0':'#8cf'};transform:translate(-50%,-50%);left:${50+Math.max(-1,Math.min(1,d.g_lat/2))*46}%;top:${50-Math.max(-1,Math.min(1,d.g_long/2))*46}%"></div></div>`+
-              `<div style="font-size:15px;line-height:1.35"><div>G ${d.g_lat.toFixed(2)} / ${d.g_long.toFixed(2)}</div>`+
-              `<div>Beta <span style="color:${Math.abs(d.beta)>=10?'#f44':Math.abs(d.beta)>=5?'#fc0':'#fff'}">${d.beta.toFixed(1)}°</span></div>`+
-              `<div style="color:#9aa">Bank ${d.bank.toFixed(1)}° Grade ${d.grade.toFixed(1)}°</div>`+
-              `<div style="color:#9aa">Yaw ${d.yaw_dps}°/s Pitch ${d.pitch.toFixed(1)}° Roll ${d.roll.toFixed(1)}°</div>`+
-              `<div style="color:#9aa">Ride ${d.ride_mm}mm</div></div></div>`,500);
+              `<div style="color:#9aa;font-size:16px;margin-top:4px">${d.boost_kpa>-99?`Boost ${d.boost_kpa}kPa `:''}OilP ${d.oilp_bar}bar Clutch ${d.clutch_pct}%</div></div>`,500):''));
         }
         function render(d){
           const pit=!!d.pit;
