@@ -48,12 +48,12 @@ def _save_course(trail, cal):
     for c in courses:
         if all(abs(a - b) < 60 for a, b in zip(c["key"], key)):
             if len(trail) > len(c["trail"]):
-                c["trail"] = [list(q) for q in trail[::2]]
+                c["trail"] = [list(q) for q in trail]
                 c["cal"] = list(cal)
             break
     else:
         courses.append({"key": key, "cal": list(cal),
-                        "trail": [list(q) for q in trail[::2]]})
+                        "trail": [list(q) for q in trail]})
     try:
         with open(_COURSE_FILE, "w", encoding="utf-8") as f:
             json.dump(courses, f)
@@ -162,7 +162,7 @@ def overlay_data(snap) -> dict:
         "pos_z": round(frame.position_xyz.z,1),
         "map_cal": _map_cal(frame),
         "map_frozen": _CAL is not None,
-        "map_trail": _TRAIL[::10],
+        "map_trail": _TRAIL,
         "total_pos": frame.total_positions,
         "total_laps": frame.total_laps,
         "delta": None if snap.lap_delta_s is None else round(snap.lap_delta_s, 2),
@@ -377,9 +377,17 @@ _PAGES = {
           const ox=W/2-(x0+x1)/2*sc, oy=H/2-(z0+z1)/2*sc;
           const ctx=cv.getContext('2d');ctx.clearRect(0,0,W,H);
           ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=3;ctx.lineJoin='round';
+          const P=tr.map(q=>[ox+q[0]*sc,oy+q[1]*sc]);
           ctx.beginPath();
-          tr.forEach((q,i)=>{const px=ox+q[0]*sc,py=oy+q[1]*sc;i?ctx.lineTo(px,py):ctx.moveTo(px,py)});
-          if(d.map_frozen)ctx.closePath();
+          if(P.length>2){
+            let mx=(P[0][0]+P[P.length-1][0])/2,my=(P[0][1]+P[P.length-1][1])/2;
+            ctx.moveTo(d.map_frozen?mx:P[0][0],d.map_frozen?my:P[0][1]);
+            for(let i=0;i<P.length;i++){
+              const q=P[i],n=P[(i+1)%P.length];
+              if(!d.map_frozen&&i===P.length-1){ctx.lineTo(q[0],q[1]);break;}
+              ctx.quadraticCurveTo(q[0],q[1],(q[0]+n[0])/2,(q[1]+n[1])/2);
+            }
+          }
           ctx.stroke();
           const px=ox+d.pos_x*sc,py=oy+d.pos_z*sc;
           ctx.fillStyle='#e60012';ctx.strokeStyle='#fff';ctx.lineWidth=2;
