@@ -184,6 +184,30 @@ def make_diff(base, variant):
     return segments
 
 
+def rotate_loop(trail):
+    """Start a closed loop on its straightest point.
+
+    The closing segment end->start is a straight chord; on a
+    curve it shows as a kink at the start/end. Rotating the
+    loop so that point sits on a straight makes it invisible.
+    """
+    pts = [tuple(q) for q in trail if q]
+    if len(pts) < 10:
+        return pts
+    best, best_turn = 0, None
+    for i in range(len(pts)):
+        a, b, c = pts[i - 1], pts[i], pts[(i + 1) % len(pts)]
+        v1 = (b[0] - a[0], b[1] - a[1])
+        v2 = (c[0] - b[0], c[1] - b[1])
+        n1, n2 = math.hypot(*v1), math.hypot(*v2)
+        if n1 == 0 or n2 == 0:
+            continue
+        turn = 1.0 - (v1[0] * v2[0] + v1[1] * v2[1]) / (n1 * n2)
+        if best_turn is None or turn < best_turn:
+            best, best_turn = i, turn
+    return pts[best:] + pts[:best]
+
+
 def apply_diff(base, segments):
     out = []
     pos = 0
@@ -220,6 +244,7 @@ class CourseStore:
         self.dirty = False
         self.last_write = clock()
         self.pending_partial = None
+        self.display_cal = None
 
     # -- storage -------------------------------------------------
 
@@ -246,11 +271,16 @@ class CourseStore:
             pass
 
     def _maybe_write_periodic(self):
+        # Merge/write only when the periodic save is due.
+        # Doing it on every sampler tick put trail math on
+        # the learning path for no benefit.
+        if self.clock() - self.last_write < PERIODIC_SAVE_S:
+            return
         if self.pending_partial is not None:
             self._merge_partial(self.pending_partial)
             self.pending_partial = None
             self.dirty = True
-        if self.dirty and self.clock() - self.last_write >= PERIODIC_SAVE_S:
+        if self.dirty:
             self._write()
 
     # -- entry helpers -------------------------------------------
@@ -348,6 +378,7 @@ class CourseStore:
             # Does not actually close: never a complete course.
             self.pending_partial = trail
             return None
+        trail = rotate_loop(trail)
         for c in self._complete_entries():
             if same_trail(trail, self.reconstruct(c)):
                 self._drop_contained_partials(trail)
@@ -419,8 +450,9 @@ class CourseStore:
         return self.cand_list
 
     def _adopt(self, entry, trail):
-        self.trail = list(trail)
-        self.cal = bbox(trail)
+        self.trail = rotate_loop(trail)
+        self.cal = bbox(self.trail)
+        self.display_cal = self.cal
         self.dev_count = 0
         # Rejection lasts only until another layout is
         # adopted, so switching back re-adopts.
@@ -489,7 +521,15 @@ class CourseStore:
                                       self.reconstruct(c)):
                             self.rejected.add(self._entry_id(c))
                     self.cal = None
-                    self.trail = []
+                    # Seed learning with the recent path so
+                    # the map switches to LEARNING at once
+                    # instead of freezing on the old layout
+                    # until enough new points accumulate.
+                    seed = []
+                    for q in self.recent:
+                        if not seed or _dist(q, seed[-1]) > POINT_SPACING_M:
+                            seed.append(q)
+                    self.trail = seed
                     self.dev_count = 0
                     self.match_t = 0.0
                 else:
@@ -510,7 +550,7 @@ class CourseStore:
 
         if not self.trail:
             self.trail = [(x, z)]
-            return None
+            return self.display_cal
         jump = _dist((x, z), self.trail[-1])
         if jump > TELEPORT_M:
             # Teleport / course change: start over. The RAM
@@ -519,12 +559,23 @@ class CourseStore:
                 self.pending_partial = list(self.trail)
             self.trail = [(x, z)]
             self.rejected.clear()
+            self.display_cal = None
             return None
         if jump > POINT_SPACING_M:
             self.trail.append((x, z))
             self.pending_partial = list(self.trail)
+        # Display scale: keep the previous layout's bbox
+        # while learning, growing it only as the new trail
+        # exceeds it. Scaling to the short collected trail
+        # made the map zoom and its start/end jump around.
+        cal = bbox(self.trail)
+        if self.display_cal is not None:
+            d = self.display_cal
+            cal = (min(d[0], cal[0]), max(d[1], cal[1]),
+                   min(d[2], cal[2]), max(d[3], cal[3]))
+        self.display_cal = cal
         if len(self.trail) <= 60:
-            return None
+            return cal
         cal = bbox(self.trail)
         w, h = cal[1] - cal[0], cal[3] - cal[2]
         length = trail_length(self.trail)
@@ -544,8 +595,8 @@ class CourseStore:
                                    if entry.get("diff") is not None
                                    else trimmed)
             self.trail = trimmed
-            return bbox(trimmed)
-        return cal
+            return self.display_cal
+        return self.display_cal
 
     @property
     def frozen(self):

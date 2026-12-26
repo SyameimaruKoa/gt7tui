@@ -369,7 +369,7 @@ _PAGES = {
           const cv=$('demo-map');if(!cv)return;
           const md=$('w-mapdot');if(md)md.style.display='none';
           if(!d.auto){cv.style.display='none';window._mapShown=false;return;}
-          if(!d.map_trail||d.map_trail.length<15){if(!window._mapShown)cv.style.display='none';return;}
+          if(!d.map_trail||d.map_trail.length<2){if(!window._mapShown)cv.style.display='none';else{const c0=cv.getContext('2d');c0.clearRect(0,0,cv.width,cv.height);}return;}
           window._mapShown=true;
           cv.style.display='block';
           const tr=d.map_trail.filter(q=>q);
@@ -393,6 +393,7 @@ _PAGES = {
               else ctx.lineTo(px,py);
               cp=[px,py];
             }
+            ctx.closePath();
             ctx.stroke();
           }
           ctx.lineWidth=4;

@@ -160,6 +160,52 @@ class CloseLoopTest(unittest.TestCase):
         self.assertLess(len(closed), len(pts))
 
 
+class TransitionTest(unittest.TestCase):
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.td.name, "courses.json")
+        self.clock = FakeClock()
+        self.store = courses.CourseStore(self.path, clock=self.clock)
+
+    def tearDown(self):
+        self.td.cleanup()
+
+    def drive(self, pts):
+        for x, z in pts:
+            self.clock.t += 0.2
+            self.store.update(frame(x, z))
+
+    def test_deviation_seeds_learning_and_keeps_scale(self):
+        self.drive(loop_points())
+        self.assertTrue(self.store.frozen)
+        cal_before = self.store.display_cal
+        # Drive the variant until deviation triggers.
+        for x, z in loop_points(variant=True, span=1.6):
+            self.clock.t += 0.2
+            cal = self.store.update(frame(x, z))
+            if not self.store.frozen:
+                break
+        self.assertFalse(self.store.frozen)
+        # Learning trail is seeded, not empty: the map can
+        # switch to LEARNING immediately.
+        self.assertGreaterEqual(len(self.store.trail), 2)
+        # Display scale still covers the previous layout.
+        self.assertLessEqual(cal[0], cal_before[0])
+        self.assertGreaterEqual(cal[1], cal_before[1])
+
+    def test_rotate_loop_starts_on_straight(self):
+        pts = [(i * 20.0, 0.0) for i in range(20)]
+        pts += [(380.0, i * 20.0) for i in range(1, 20)]
+        pts += [(380.0 - i * 20.0, 380.0) for i in range(1, 20)]
+        pts += [(0.0, 380.0 - i * 20.0) for i in range(1, 20)]
+        rotated = courses.rotate_loop(pts)
+        self.assertEqual(len(rotated), len(pts))
+        # Start point is not a corner.
+        self.assertNotIn(rotated[0],
+                         [(0.0, 0.0), (380.0, 0.0),
+                          (380.0, 380.0), (0.0, 380.0)])
+
+
 class OverlayServerTest(unittest.TestCase):
     def test_data_route_serves_json(self):
         import urllib.request
