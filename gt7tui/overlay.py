@@ -290,16 +290,36 @@ _PAGES = {
           $('w-delta').innerHTML=(d.auto||d.delta===null||Math.abs(d.delta)>10)?'':deltaHTML(d);$('w-delta').style.display=(!d.auto&&d.delta!==null&&Math.abs(d.delta)<=10)?'block':'none';
           const md=$('w-mapdot');if(md&&!d.auto)md.style.display='none';if(md&&d.auto&&d.pos_x!==undefined){
             window._trail=window._trail||[];const tr=window._trail;
-            if(!tr.length||Math.hypot(d.pos_x-tr[tr.length-1][0],d.pos_z-tr[tr.length-1][1])>20)tr.push([d.pos_x,d.pos_z]);
-            if(tr.length>4){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
+            if(!tr.length||Math.hypot(d.pos_x-tr[tr.length-1][0],d.pos_z-tr[tr.length-1][1])>10)tr.push([d.pos_x,d.pos_z]);
+            if(!window._cal&&tr.length>40){
+              let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
               for(const q of tr){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);z0=Math.min(z0,q[1]);z1=Math.max(z1,q[1]);}
-              const mx=96,mw=424,my=424,mh=100,sc=Math.min(mw/Math.max(x1-x0,1),mh/Math.max(z1-z0,1));
+              // Freeze calibration once the trail closes a loop
+              // (back near an early point): a growing bbox rescales
+              // the dot every poll and looks like jitter.
+              const closed=tr.slice(0,20).some(q=>Math.hypot(d.pos_x-q[0],d.pos_z-q[1])<40);
+              if(closed)window._cal={x0,x1,z0,z1};
+              window._calLive={x0,x1,z0,z1};}
+            const cal=window._cal||window._calLive;
+            if(cal){const mx=96,mw=424,my=424,mh=100;
+              const sc=Math.min(mw/Math.max(cal.x1-cal.x0,1),mh/Math.max(cal.z1-cal.z0,1));
+              window._dotTarget=[mx+mw/2+(d.pos_x-(cal.x0+cal.x1)/2)*sc,
+                                 my+mh/2+(d.pos_z-(cal.z0+cal.z1)/2)*sc];
               md.style.display='block';
-              md.style.left=(mx+mw/2+(d.pos_x-(x0+x1)/2)*sc)+'px';
-              md.style.top=(my+mh/2+(d.pos_z-(z0+z1)/2)*sc)+'px';}}
-          for(const id of ['left-panel','right-panel']){const el=document.getElementById(id);
-            el.style.top=d.auto?'528px':'648px';el.style.fontSize=d.auto?'14px':'15px';}
-          const wa=$('w-auto');if(wa){wa.style.display=d.auto?'block':'none';
+              if(!window._dotAnim){window._dotAnim=true;window._dotCur=window._dotTarget.slice();
+                const step=()=>{const t=window._dotTarget,c=window._dotCur;
+                  if(t&&c){c[0]+=(t[0]-c[0])*0.25;c[1]+=(t[1]-c[1])*0.25;
+                    md.style.left=c[0]+'px';md.style.top=c[1]+'px';}
+                  requestAnimationFrame(step);};requestAnimationFrame(step);}}}
+          // Demo screen has its own layout: map left, grid right,
+          // settings centre-bottom. Panels go in the large free
+          // centre area, unrelated to race positions.
+          const lp=document.getElementById('left-panel'),rp=document.getElementById('right-panel');
+          if(d.auto){lp.style.left='520px';lp.style.top='270px';lp.style.width='340px';lp.style.fontSize='16px';
+            rp.style.left='876px';rp.style.top='270px';rp.style.width='340px';rp.style.fontSize='16px';}
+          else{lp.style.left='16px';lp.style.top='648px';lp.style.width='245px';lp.style.fontSize='15px';
+            rp.style.left='277px';rp.style.top='648px';rp.style.width='245px';rp.style.fontSize='15px';}
+          const wa=$('w-auto');if(wa){wa.style.display=d.auto?'block':'none';wa.style.left='868px';wa.style.top='130px';wa.style.width='680px';wa.style.boxSizing='border-box';
             if(d.auto){const rf=d.rev_limit>0?Math.min(100,d.rpm/d.rev_limit*100):0;
               wa.innerHTML=`<span style="font-size:34px;font-weight:bold">${d.speed}</span>km/h`+
               ` <span style="font-size:34px;font-weight:bold">${d.gear<=0?'N':d.gear}</span>`+
