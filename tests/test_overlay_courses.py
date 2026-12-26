@@ -23,7 +23,7 @@ def loop_points(variant=False, start=0.7, span=2 * math.pi + 0.9):
     while a < start + span:
         bump = max(0.0, 1.0 - abs((a % (2 * math.pi)) - 0.72) / 0.35)
         r = 500 + (150 * bump if variant else 0)
-        pts.append((r * math.cos(a), r * math.sin(a)))
+        pts.append((r * math.cos(a), r * math.sin(a), 0.0))
         a += 0.03
     return pts
 
@@ -48,9 +48,9 @@ class CourseStoreTest(unittest.TestCase):
 
     def drive(self, pts, store=None):
         store = store or self.store
-        for x, z in pts:
+        for x, z, y in pts:
             self.clock.t += 0.2
-            store.update(frame(x, z))
+            store.update(frame(x, z, y=y))
         return store
 
     def saved(self):
@@ -125,7 +125,7 @@ class CourseStoreTest(unittest.TestCase):
         self.assertFalse(entries[0]["partial"])
 
     def test_open_trail_never_complete(self):
-        pts = [(i * 20.0, 0.0) for i in range(80)]
+        pts = [(i * 20.0, 0.0, 0.0) for i in range(80)]
         self.assertIsNone(self.store.save_complete(pts))
         self.assertFalse(os.path.exists(self.path))
 
@@ -137,21 +137,21 @@ class CourseStoreTest(unittest.TestCase):
 
     def test_candidate_size_filter(self):
         self.drive(loop_points())
-        big = [(3000 * math.cos(a), 3000 * math.sin(a))
+        big = [(3000 * math.cos(a), 3000 * math.sin(a), 0.0)
                for a in [i * 0.05 for i in range(126)]]
         self.store.courses.append({
             "key": courses.course_key(big),
             "cal": list(courses.bbox(big)), "partial": False,
             "trail": [list(q) for q in big]})
         self.store._recon.clear()
-        x, z = loop_points()[10]
-        cands = self.store._candidates_at(x, z)
+        x, z, _y = loop_points()[10]
+        cands = self.store._candidates_at(x, z, 0.0)
         self.assertEqual(len(cands), 1)
 
 
 class CloseLoopTest(unittest.TestCase):
     def test_rejoin_past_first_point_trims_head(self):
-        pts = [(500 * math.cos(a), 500 * math.sin(a))
+        pts = [(500 * math.cos(a), 500 * math.sin(a), 0.0)
                for a in [i * 0.05 for i in range(140)]]
         closed = courses.close_loop(pts)
         chord = math.hypot(closed[-1][0] - closed[0][0],
@@ -171,18 +171,18 @@ class TransitionTest(unittest.TestCase):
         self.td.cleanup()
 
     def drive(self, pts):
-        for x, z in pts:
+        for x, z, y in pts:
             self.clock.t += 0.2
-            self.store.update(frame(x, z))
+            self.store.update(frame(x, z, y=y))
 
     def test_deviation_seeds_learning_and_keeps_scale(self):
         self.drive(loop_points())
         self.assertTrue(self.store.frozen)
         cal_before = self.store.display_cal
         # Drive the variant until deviation triggers.
-        for x, z in loop_points(variant=True, span=1.6):
+        for x, z, y in loop_points(variant=True, span=1.6):
             self.clock.t += 0.2
-            cal = self.store.update(frame(x, z))
+            cal = self.store.update(frame(x, z, y=y))
             if not self.store.frozen:
                 break
         self.assertFalse(self.store.frozen)
@@ -194,16 +194,16 @@ class TransitionTest(unittest.TestCase):
         self.assertGreaterEqual(cal[1], cal_before[1])
 
     def test_rotate_loop_starts_on_straight(self):
-        pts = [(i * 20.0, 0.0) for i in range(20)]
-        pts += [(380.0, i * 20.0) for i in range(1, 20)]
-        pts += [(380.0 - i * 20.0, 380.0) for i in range(1, 20)]
-        pts += [(0.0, 380.0 - i * 20.0) for i in range(1, 20)]
+        pts = [(i * 20.0, 0.0, 0.0) for i in range(20)]
+        pts += [(380.0, i * 20.0, 0.0) for i in range(1, 20)]
+        pts += [(380.0 - i * 20.0, 380.0, 0.0) for i in range(1, 20)]
+        pts += [(0.0, 380.0 - i * 20.0, 0.0) for i in range(1, 20)]
         rotated = courses.rotate_loop(pts)
         self.assertEqual(len(rotated), len(pts))
         # Start point is not a corner.
         self.assertNotIn(rotated[0],
-                         [(0.0, 0.0), (380.0, 0.0),
-                          (380.0, 380.0), (0.0, 380.0)])
+                         [(0.0, 0.0, 0.0), (380.0, 0.0, 0.0),
+                          (380.0, 380.0, 0.0), (0.0, 380.0, 0.0)])
 
 
 class GradeSeparationTest(unittest.TestCase):
@@ -217,8 +217,8 @@ class GradeSeparationTest(unittest.TestCase):
         self.td.cleanup()
 
     def test_same_xz_different_elevation_is_distinct(self):
-        lower = [(x, z, 0.0) for x, z in loop_points(span=2 * math.pi)]
-        upper = [(x, z, 60.0) for x, z in loop_points(span=2 * math.pi)]
+        lower = loop_points(span=2 * math.pi)
+        upper = [(x, z, 60.0) for x, z, _y in loop_points(span=2 * math.pi)]
         self.assertFalse(courses.same_trail(lower, upper))
         self.store.save_complete(lower)
         self.store.save_complete(upper)
@@ -231,7 +231,7 @@ class GradeSeparationTest(unittest.TestCase):
         # Driving the upper deck deviates from the lower
         # and adopts the upper layout instead.
         self.store._adopt(entries[0], self.store.reconstruct(entries[0]))
-        for x, z in loop_points(span=1.0):
+        for x, z, _y in loop_points(span=1.0):
             self.clock.t += 0.2
             self.store.update(frame(x, z, y=60.0))
         self.assertTrue(self.store.frozen)

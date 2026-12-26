@@ -382,7 +382,7 @@ _PAGES = {
           const y0=cal[4]||0,y1=cal[5]||0;
           const A=-0.62,ca=Math.cos(A),sa=Math.sin(A);
           const raw=q=>{
-            const x=q[0],z=q[1],y=(q.length>2?q[2]:y0);
+            const x=q[0],z=q[1],y=q[2];
             return [x*ca-z*sa,(x*sa+z*ca)*0.55-(y-y0)*1.6];
           };
           const trails=[d.map_trail].concat(d.map_candidates||[]);
@@ -424,14 +424,13 @@ _PAGES = {
             if(i===tr.length-1&&!d.map_frozen)break;
             const pa=proj(a),pb=proj(b);
             if(Math.hypot(pa[0]-pb[0],pa[1]-pb[1])>90)continue;
-            const t=y1>y0?(((a.length>2?a[2]:y0)-y0)/(y1-y0)):0;
+            const t=y1>y0?((a[2]-y0)/(y1-y0)):0;
             ctx.strokeStyle=`hsl(${215-185*t},95%,66%)`;
             ctx.beginPath();ctx.moveTo(pa[0],pa[1]);
             ctx.lineTo(pb[0],pb[1]);ctx.stroke();
           }
           ctx.shadowBlur=0;
-          const hasY=tr.some(q=>q&&q.length>2);
-          const p=proj([d.pos_x,d.pos_z,hasY?(d.pos_y||y0):y0]);
+          const p=proj([d.pos_x,d.pos_z,d.pos_y||y0]);
           ctx.fillStyle='#e60012';ctx.strokeStyle='#fff';ctx.lineWidth=2;
           ctx.beginPath();ctx.arc(p[0],p[1],8,0,7);ctx.fill();ctx.stroke();
           ctx.font='bold 20px sans-serif';
