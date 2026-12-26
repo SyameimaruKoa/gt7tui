@@ -28,6 +28,9 @@ _SAVED = None
 _CAND = None
 _CAND_HITS = []
 _CAND_CAL = None
+_REJECTED = set()
+_DEV_COUNT = 0
+_CAL_KEY = None
 _SIG = None
 _SIG_SINCE = 0.0
 
@@ -58,10 +61,12 @@ def _save_course(trail, cal, partial=False):
     key = [round(cal[1] - cal[0]), round(cal[3] - cal[2]), round(length)]
     courses = _load_courses()
     for c in courses:
-        overlap = any(math.hypot(q[0] - r[0], q[1] - r[1]) < 25
-                      for q in pts[::20]
-                      for r in [t for t in c["trail"] if t][::20])
-        if overlap or all(abs(a - b) < 60 for a, b in zip(c["key"], key)):
+        sample = pts[::20]
+        frac = (sum(1 for q in sample
+                    if _dist_to_trail(q[0], q[1], c["trail"]) < 25)
+                / max(1, len(sample)))
+        if frac > 0.98 and all(abs(a - b) < 30
+                               for a, b in zip(c["key"], key)):
             if len(trail) >= len(c["trail"]) or not partial:
                 c["trail"] = [list(q) for q in trail]
                 c["cal"] = list(cal)
@@ -113,6 +118,8 @@ def _dist_to_trail(x, z, trail):
 
 def _match_saved(x, z):
     for c in _load_courses():
+        if tuple(c["key"]) in _REJECTED:
+            continue
         cleaned = _clean_trail(c["trail"])
         if len(cleaned) < 40:
             continue
@@ -129,7 +136,7 @@ def _map_cal(frame):
     # Trail/calibration live server-side: an OBS browser-source
     # refresh must not wipe the lap of trail the calibration
     # needs (that was why the dot never settled).
-    global _CAL, _CAL_CAR, _CAND, _CAND_HITS, _CAND_CAL
+    global _CAL, _CAL_CAR, _CAND, _CAND_HITS, _CAND_CAL, _DEV_COUNT, _CAL_KEY
     x, z = frame.position_xyz.x, frame.position_xyz.z
     pts = [q for q in _TRAIL if q]
     if _CAL_CAR != frame.car_id or (pts and _CAL is None and math.hypot(
@@ -140,6 +147,8 @@ def _map_cal(frame):
                          partial=True)
         _TRAIL.clear()
         _CAL = None
+        _CAL_KEY = None
+        _REJECTED.clear()
         _CAL_CAR = frame.car_id
         _CAND = _match_saved(x, z)
         _CAND_HITS = [(x, z)] if _CAND else []
@@ -148,11 +157,21 @@ def _map_cal(frame):
         # Frozen: keep the first lap only. But if the car is far
         # from every trail point, the frozen/saved course is the
         # wrong one (false match / early close): reset and relearn.
-        if pts and min(math.hypot(x - q[0], z - q[1])
-                       for q in pts) > 60:
-            _TRAIL.clear()
-            _CAL = None
+        if pts and _dist_to_trail(x, z, pts) > 25:
+            _DEV_COUNT += 1
+            if _DEV_COUNT >= 5:
+                # Wrong variant (e.g. chicane vs no-chicane): the
+                # car leaves the saved line where they differ.
+                if _CAL_KEY:
+                    _REJECTED.add(_CAL_KEY)
+                _TRAIL.clear()
+                _CAL = None
+                _CAL_KEY = None
+                _DEV_COUNT = 0
+            else:
+                return _CAL
         else:
+            _DEV_COUNT = 0
             return _CAL
     if _CAL is None and _CAND is None:
         # Retry: the first frame may miss the saved trail (line /
@@ -167,6 +186,7 @@ def _map_cal(frame):
         # the car stays on its trail at 3 points >150 m apart.
         # Until then the fresh trail below is what gets drawn.
         if _dist_to_trail(x, z, cleaned) > 40:
+            _REJECTED.add(tuple(_CAND["key"]))
             _CAND = None
             _CAND_HITS = []
             _CAND_CAL = None
@@ -179,6 +199,7 @@ def _map_cal(frame):
                            or len(cleaned) < len(
                                [q for q in _CAND["trail"] if q]))
                 _CAL = None if partial else tuple(_CAND["cal"])
+                _CAL_KEY = None if partial else tuple(_CAND["key"])
                 _CAND = None
                 _CAND_HITS = []
                 _CAND_CAL = None
