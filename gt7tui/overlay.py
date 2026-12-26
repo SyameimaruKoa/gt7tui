@@ -264,7 +264,7 @@ _PAGES = {
         """<div class="live" id="w-delta" style="position:fixed;left:50%;top:14.5%;
             transform:translateX(-50%);font-size:28px;background:rgba(10,10,12,.55);padding:2px 14px;border-radius:6px;background:rgba(10,10,12,.45);border-radius:8px;padding:2px 16px;
             text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" id="w-mapdot" style="display:none;position:fixed;width:12px;height:12px;border-radius:50%;background:#e60012;border:2px solid #fff;transform:translate(-50%,-50%);z-index:5"></div>
+        <div class="live" id="w-mapdot" style="display:none;position:fixed;left:0;top:0;width:12px;height:12px;border-radius:50%;background:#e60012;border:2px solid #fff;transform:translate(-50%,-50%);z-index:5"></div>
         <div class="live" id="demo-strip" style="display:none;position:fixed;left:16px;right:16px;top:954px;height:118px;box-sizing:border-box;background:rgba(10,10,12,.88);border-radius:8px;padding:10px 18px;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000"></div>
         <div class="panel live" id="left-panel" style="position:fixed;left:16px;top:648px;width:245px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
@@ -316,8 +316,9 @@ _PAGES = {
           // scaled independently (the game map stretches the
           // course into its rect; verified shape match).
           const mx=100,mw=410,my=420,mh=85;
-          md.style.left=(mx+(d.pos_x-x0)/Math.max(x1-x0,1)*mw)+'px';
-          md.style.top=(my+(d.pos_z-z0)/Math.max(z1-z0,1)*mh)+'px';
+          const px=mx+(d.pos_x-x0)/Math.max(x1-x0,1)*mw;
+          const py=my+(d.pos_z-z0)/Math.max(z1-z0,1)*mh;
+          md.style.transform=`translate(${px}px,${py}px) translate(-50%,-50%)`;
           md.style.display='block';
         }
         function renderDemo(d){
