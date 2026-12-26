@@ -749,7 +749,7 @@ class CourseStore:
         cal = bbox(self.trail)
         w, h = cal[1] - cal[0], cal[3] - cal[2]
         length = trail_length(self.trail)
-        head = self.trail[:max(3, len(self.trail) // 10)]
+        head = self.trail[:max(3, len(self.trail) // 4)]
         dists = [_dist((x, z, y), q) for q in head]
         hi = min(range(len(dists)), key=lambda i: dists[i])
         # Closure: lap counter advancing is proof a full lap
@@ -757,8 +757,8 @@ class CourseStore:
         # bbox (elongated courses are ~1.4*(w+h); the old
         # 2.2*max(w,h) never closed them, learning ran for
         # laps). Head rejoin within 30 m either way.
-        if ((lap_changed or length > 1.25 * (w + h))
-                and dists[hi] < 30):
+        if ((lap_changed and length > 1.25 * (w + h))
+                or (length > 1.25 * (w + h) and dists[hi] < 30)):
             trimmed = self.trail[hi:]
             if _dist((x, z, y), trimmed[-1]) > 1:
                 trimmed.append((x, z, y))
