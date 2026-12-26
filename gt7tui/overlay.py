@@ -169,7 +169,7 @@ function tyresHTML(d){
   return ['FL','FR','RL','RR'].map(k=>{
     const t=d.tyres[k];
     const cls=t.lock?'lock':t.spin?'spin':t.hot?'hot':'';
-    const tag=t.lock?' LOCK':t.spin?' SPIN':t.hot?' HOT':'';
+    const tag=`<span style="display:inline-block;min-width:52px;color:#f44;font-weight:bold">${t.lock?'LOCK':t.spin?'SPIN':t.hot?'HOT':''}</span>`;
     return `<div>${k} <span class="num ${cls}">${t.temp}°C</span>`+
       ` slip ${t.slip===null?'--':t.slip.toFixed(2)}${tag}</div>`;
   }).join('');
@@ -273,7 +273,7 @@ _PAGES = {
             const t=d.tyres[k];
             const tag=t.lock?' LOCK':t.spin?' SPIN':t.hot?' HOT':'';
             const slip=t.slip===null?0:Math.min(1.3,Math.max(0.7,t.slip));
-            return `<div class="tcard">${k} <b style="color:${tempColor(t.temp)}">${t.temp}°C</b>${tempArrow(k,t.temp)}${tag}`+
+            return `<div class="tcard">${k} <b style="color:${tempColor(t.temp)}">${t.temp}°C</b>${tempArrow(k,t.temp)} ${tag}`+
               `<div class="tbar"><i style="width:${(slip-0.7)/0.6*100}%;background:${t.lock||t.spin?'#f44':'#8cf'}"></i><span class="tick" style="left:50%"></span></div>`+
               `<div style="color:#9aa">slip ${t.slip===null?'--':t.slip.toFixed(2)}</div></div>`;
           }).join('');
