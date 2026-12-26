@@ -382,6 +382,9 @@ class CourseStore:
         trail = clean_trail(trail)
         if len(trail) < 30:
             return
+        for c in self._complete_entries():
+            if frac_on(trail, self.reconstruct(c), th=25) > 0.99:
+                return
         for c in self.courses:
             if not c.get("partial"):
                 continue
@@ -589,6 +592,24 @@ class CourseStore:
         self.recent.append((x, z, y))
         self.recent = self.recent[-12:]
         self._maybe_write_periodic()
+        if (len(self.recent) >= 2
+                and _dist(self.recent[-1], self.recent[-2]) > 60.0):
+            # Position jump no driving can make in one sampler
+            # step (0.2 s): menu transition to another course.
+            # Episode/rejection state from the previous course
+            # must not carry over, or learning never closes.
+            keep = self.episode_trail or (
+                [] if self.frozen else self.trail)
+            if len(keep) >= 30:
+                self.pending_partial = clean_trail(keep)
+            self.cal = None
+            self.adopted_entry = None
+            self.trail = [(x, z, y)]
+            self.dev_count = 0
+            self.rejected.clear()
+            self.episode_trail = []
+            self.display_cal = None
+            return None
 
         if self.cal is not None:
             if self.trail and dist_to_trail(x, z, self.trail, y) > DEVIATION_M:
@@ -638,12 +659,22 @@ class CourseStore:
                 # at every section change. They clear only on
                 # car change, teleport, or completion.
                 if self.episode_trail and (
-                        not self.episode_trail
-                        or _dist((x, z, y),
-                                 self.episode_trail[-1])
+                        _dist((x, z, y),
+                              self.episode_trail[-1])
                         > POINT_SPACING_M):
                     self.episode_trail.append((x, z, y))
                     self.pending_partial = list(self.episode_trail)
+                    if (len(self.episode_trail) % 25 == 0
+                            and frac_on(self.episode_trail,
+                                        self.trail, th=25.0)
+                            > 0.99):
+                        # Collected path lies entirely on the
+                        # adopted layout: genuine switch-back,
+                        # episode over. A combined layout's
+                        # path deviates somewhere, so it stays.
+                        self.episode_trail = []
+                        self.pending_partial = None
+                        self.rejected.clear()
                 return self.cal
 
         # Collecting: adopt a saved complete layout if on one.

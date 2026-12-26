@@ -66,13 +66,13 @@ class CourseStoreTest(unittest.TestCase):
 
     def test_learn_variant_diff_and_switch_back(self):
         # Learn base layout A.
-        self.drive(loop_points())
+        self.drive(loop_points(start=0.0, span=2 * 3.141592653589793))
         self.assertTrue(self.store.frozen)
         self.assertEqual(len(self.saved()), 1)
         self.assertIn("trail", self.saved()[0])
 
         # Switch to variant B: deviation, learn, save as diff.
-        self.drive(loop_points(variant=True))
+        self.drive(loop_points(variant=True, start=0.0))
         self.assertTrue(self.store.frozen)
         entries = self.saved()
         self.assertEqual(len(entries), 2)
@@ -86,23 +86,26 @@ class CourseStoreTest(unittest.TestCase):
             0.95)
 
         # Back to A: adopted, not relearned.
-        self.drive(loop_points(span=2.0))
+        self.drive(loop_points(start=0.9, span=2.0))
         self.assertTrue(self.store.frozen)
-        self.assertEqual(len(self.saved()), 2)
+        self.assertEqual(
+            len([e for e in self.saved() if not e["partial"]]), 2)
 
         # Back to B in a new session (car change clears
         # rejections): adopted, not relearned.
-        for x, z, y in loop_points(variant=True, span=2.0):
+        for x, z, y in loop_points(variant=True, start=2.9, span=2.0):
             self.clock.t += 0.2
             self.store.update(frame(x, z, car=2, y=y))
         self.assertTrue(self.store.frozen)
-        self.assertEqual(len(self.saved()), 2)
+        self.assertEqual(
+            len([e for e in self.saved() if not e["partial"]]), 2)
 
         # Restart: both layouts still adopted from disk.
         store2 = courses.CourseStore(self.path, clock=self.clock)
         self.drive(loop_points(variant=True, span=2.0), store=store2)
         self.assertTrue(store2.frozen)
-        self.assertEqual(len(self.saved()), 2)
+        self.assertEqual(
+            len([e for e in self.saved() if not e["partial"]]), 2)
 
     def test_periodic_save_only(self):
         pts = loop_points(span=2.0)
@@ -179,13 +182,14 @@ class TransitionTest(unittest.TestCase):
             self.store.update(frame(x, z, y=y))
 
     def test_deviation_seeds_learning_and_keeps_scale(self):
-        self.drive(loop_points())
+        self.drive(loop_points(start=0.0, span=2 * 3.141592653589793))
         self.assertTrue(self.store.frozen)
         cal_before = self.store.display_cal
         # Drive the variant until deviation triggers.
-        for x, z, y in loop_points(variant=True, span=1.6):
-            self.clock.t += 0.2
-            cal = self.store.update(frame(x, z, y=y))
+        cal = self.store.display_cal
+        for x, z, y in loop_points(variant=True, start=0.0, span=1.6):
+            self.drive([(x, z, y)])
+            cal = self.store.display_cal
             if not self.store.frozen:
                 break
         self.assertFalse(self.store.frozen)
