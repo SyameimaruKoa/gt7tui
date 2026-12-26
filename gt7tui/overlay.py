@@ -63,6 +63,9 @@ def overlay_data(snap) -> dict:
     return {
         "waiting": False,
         "pit": bool(snap.in_pit),
+        # Pre-race auto-drive (formation/rolling start): lap 0
+        # while moving. Menu is lap -1 with flags 0 (waiting).
+        "auto": bool(frame.current_lap <= 0 and frame.speed_kph > 5),
         "stale": age > 2.5,
         "car_id": frame.car_id,
         "speed": round(frame.speed_kph),
@@ -269,7 +272,7 @@ _PAGES = {
           }
           document.getElementById('left-panel').style.display='block';
           document.getElementById('right-panel').style.display='block';
-          $('w-delta').innerHTML=(d.delta===null||Math.abs(d.delta)>10)?'':deltaHTML(d);$('w-delta').style.display=d.delta===null?'none':'block';
+          $('w-delta').innerHTML=d.auto?'AUTO DRIVE':(d.delta===null||Math.abs(d.delta)>10)?'':deltaHTML(d);$('w-delta').style.display=(d.auto||d.delta!==null)?'block':'none';
           $('tyres').innerHTML=['FL','FR','RL','RR'].map(k=>{
             const t=d.tyres[k];
             const tag=t.lock?'LOCK':t.spin?'SPIN':t.hot?'HOT':'';

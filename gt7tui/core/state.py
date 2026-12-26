@@ -76,6 +76,7 @@ class RuntimeState:
     _best_lap_time_s: float = 0.0
     _prev_pos: tuple | None = None
     _prev_fuel: float = -1.0
+    _fuel_hist: list = field(default_factory=list)
     _lap_start_vel_time: float = 0.0
     in_pit: bool = False
     _stopped_since: float = 0.0
@@ -144,6 +145,7 @@ class StateStore:
                 st._best_lap_time_s = 0.0
                 st._prev_pos = None
                 st._prev_fuel = -1.0
+                st._fuel_hist = []
             # EV charge jumps at session boundaries (0->80->192 in real
             # captures); a jump means a new session, so reset the peak
             # instead of carrying a stale denominator across sessions.
@@ -305,18 +307,22 @@ class StateStore:
                             a1, t1s = bs[lo]
                             frac = (st.lap_arc_m - a0) / max(a1 - a0, 1e-9)
                             st.lap_delta_s = lap_t - (t0s + frac * (t1s - t0s))
-                # Fuel burn rate, smoothed; only meaningful with
-                # consumption on (exactly 0 otherwise).
-                dt_fuel = vel_time - st._prev_vel_time if st._prev_velocity else 0.0
-                if st._prev_fuel >= 0 and 0.0 < dt_fuel < 0.5:
-                    if frame.fuel_or_charge > st._prev_fuel + 0.5:
-                        # Refuel/charge jump: stale rate is meaningless.
-                        st.fuel_rate_l_min = 0.0
-                    else:
-                        rate = (st._prev_fuel - frame.fuel_or_charge) / dt_fuel * 60.0
-                        if -1.0 < rate < 30.0:
-                            st.fuel_rate_l_min = (
-                                st.fuel_rate_l_min * 0.98 + rate * 0.02)
+                # Fuel burn rate over a trailing window. Fuel drops
+                # in discrete steps, so per-frame rates spike far
+                # past any sane cap and were all rejected (rate
+                # stayed 0 in a real EV consumption race).
+                if st._prev_fuel >= 0 and frame.fuel_or_charge > st._prev_fuel + 0.5:
+                    # Refuel/charge jump: stale rate is meaningless.
+                    st.fuel_rate_l_min = 0.0
+                    st._fuel_hist = []
+                st._fuel_hist.append((vel_time, frame.fuel_or_charge))
+                while st._fuel_hist and vel_time - st._fuel_hist[0][0] > 15.0:
+                    st._fuel_hist.pop(0)
+                if st._fuel_hist:
+                    t0, f0 = st._fuel_hist[0]
+                    if vel_time - t0 > 5.0:
+                        rate = (f0 - frame.fuel_or_charge) / (vel_time - t0) * 60.0
+                        st.fuel_rate_l_min = max(0.0, rate)
                 st._prev_fuel = frame.fuel_or_charge
             st._prev_pos = pos
             st._prev_flags_8f = frame.flags_8f
