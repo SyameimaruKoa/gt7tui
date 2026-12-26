@@ -39,6 +39,7 @@ _SIG_SINCE = 0.0
 _CAND_LIST = []
 _CAND_LIST_T = 0.0
 _MATCH_T = 0.0
+_CAL_T = 0.0
 _CLEAN_CACHE = {}
 
 
@@ -183,7 +184,7 @@ def _map_cal(frame):
     # Trail/calibration live server-side: an OBS browser-source
     # refresh must not wipe the lap of trail the calibration
     # needs (that was why the dot never settled).
-    global _CAL, _CAL_CAR, _CAND, _CAND_HITS, _CAND_CAL, _DEV_COUNT, _CAL_KEY, _CAND_DEV, _LAST_SAVE_LEN
+    global _CAL, _CAL_CAR, _CAND, _CAND_HITS, _CAND_CAL, _DEV_COUNT, _CAL_KEY, _CAND_DEV, _LAST_SAVE_LEN, _CAL_T
     x, z = frame.position_xyz.x, frame.position_xyz.z
     # A rejection is scoped to its course area: it survives car
     # changes (clearing it there restarted the reject/re-adopt
@@ -193,8 +194,14 @@ def _map_cal(frame):
         if min(q[0] for q in r) - 1000 <= x <= max(q[0] for q in r) + 1000
         and min(q[1] for q in r) - 1000 <= z <= max(q[1] for q in r) + 1000]
     pts = [q for q in _TRAIL if q]
+    now = time.time()
+    dt = now - _CAL_T if _CAL_T else 0.0
+    _CAL_T = now
+    # A slow /data poll at 500 km/h moves >500 m between calls:
+    # that is not a teleport. Allow distance by elapsed time.
+    teleport = max(500.0, frame.speed_kph / 3.6 * dt * 1.5 + 100.0)
     if _CAL_CAR != frame.car_id or (pts and _CAL is None and math.hypot(
-            x - pts[-1][0], z - pts[-1][1]) > 500):
+            x - pts[-1][0], z - pts[-1][1]) > teleport):
         if _CAL is None and len(pts) > 40:
             xs = [q[0] for q in pts]; zs = [q[1] for q in pts]
             _save_course(_TRAIL, (min(xs), max(xs), min(zs), max(zs)),
