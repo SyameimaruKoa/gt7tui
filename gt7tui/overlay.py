@@ -279,7 +279,7 @@ _PAGES = {
           }).join('');
           $('fuel').innerHTML=d.is_ev?row('Charge',d.fuel):
             `<div class="tbar" style="height:9px"><i style="width:${d.fuel/d.fuel_cap*100}%;background:${d.fuel/d.fuel_cap<0.15?'#f44':'#fc0'}"></i></div>`+
-            row('Fuel',`${d.fuel}/${d.fuel_cap}L`)+
+            row('Fuel',`${d.fuel}/${d.fuel_cap}L`+(d.fuel_rate>0.05?` ${d.fuel_rate}L/min`:''))+
             (d.fuel_per_lap>0?row('Per lap / left',`${d.fuel_per_lap}L / <span style="color:${d.laps_left<3?'#f44':'#fff'}">~${d.laps_left}</span>`):'');
           cbar('elec-bar',d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4');
           $('elec').innerHTML=
@@ -287,7 +287,8 @@ _PAGES = {
             (d.engine===null?'':row('Engine',d.engine.toFixed(2)))+
             (d.motors.some(v=>Math.abs(v)>0.005)?row('Motors',d.motors.map(v=>(v>=0?'+':'')+v.toFixed(2)).join(' ')):'')+
             row('ENG',`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ON':'OFF'}</span>`);
-          $('pow').innerHTML=
+          $('pow').innerHTML=d.boost_kpa<=-99?
+            row('OilP',`${d.oilp_bar}bar`):
             row('Boost / OilP',`${d.boost_kpa}kPa / ${d.oilp_bar}bar`);
           const gx=Math.max(-1,Math.min(1,d.g_lat/2)), gy=Math.max(-1,Math.min(1,d.g_long/2));
           $('gdot').style.left=(50+gx*46)+'%'; $('gdot').style.top=(50-gy*46)+'%';$('gdot').style.background=Math.hypot(d.g_lat,d.g_long)>=1.5?'#f44':Math.hypot(d.g_lat,d.g_long)>=1?'#fc0':'#8cf';
