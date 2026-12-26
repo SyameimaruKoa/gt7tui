@@ -426,7 +426,11 @@ class CourseStore:
 
     def save_complete(self, trail):
         """Save a closed lap immediately (completion write)."""
-        trail = close_loop(clean_trail(trail))
+        # Telemetry gaps leave >80 m jumps in a genuine lap;
+        # clean_trail would keep only the longest segment and
+        # the lap would never close. Keep every point: the
+        # display breaks the line at jumps.
+        trail = close_loop(list(trail))
         if len(trail) < 30:
             return None
         if _dist(trail[-1], trail[0]) > 60:
