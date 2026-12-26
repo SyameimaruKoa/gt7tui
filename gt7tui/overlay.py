@@ -216,7 +216,7 @@ _PAGES = {
         """<div class="live" id="w-delta" style="position:fixed;left:50%;top:14.5%;
             transform:translateX(-50%);font-size:28px;background:rgba(10,10,12,.55);padding:2px 14px;border-radius:6px;background:rgba(10,10,12,.45);border-radius:8px;padding:2px 16px;
             text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="panel live" id="left-panel" style="position:fixed;left:16px;top:648px;width:260px;
+        <div class="panel live" id="left-panel" style="position:fixed;left:16px;top:648px;width:245px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">TYRES</div>
           <div id="tyres" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"></div>
@@ -230,7 +230,7 @@ _PAGES = {
             font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">PIT</div><div id="pit"></div>
         </div>
-        <div class="panel live" id="right-panel" style="position:fixed;left:292px;top:648px;width:260px;
+        <div class="panel live" id="right-panel" style="position:fixed;left:277px;top:648px;width:245px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">DYNAMICS</div>
           <div style="display:flex;gap:14px">
