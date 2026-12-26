@@ -70,6 +70,7 @@ class RuntimeState:
     # Live delta vs best lap by arc length, and fuel burn rate.
     lap_arc_m: float = 0.0
     lap_delta_s: float | None = None
+    lap_progress: float | None = None
     fuel_rate_l_min: float = 0.0
     _lap_samples: list = field(default_factory=list)
     _best_samples: list = field(default_factory=list)
@@ -139,6 +140,8 @@ class StateStore:
                 st._prev_rpm = 0.0
                 st.lap_arc_m = 0.0
                 st.lap_delta_s = None
+                st.lap_progress = (min(st.lap_arc_m / st._best_samples[-1][0], 1.0)
+                                   if st._best_samples and st._best_samples[-1][0] > 500.0 else None)
                 st.fuel_rate_l_min = 0.0
                 st._lap_samples = []
                 st._best_samples = []
@@ -424,6 +427,7 @@ class StateStore:
                 shift_rpm_delta_sum=st.shift_rpm_delta_sum,
                 lap_arc_m=st.lap_arc_m,
                 lap_delta_s=st.lap_delta_s,
+                lap_progress=st.lap_progress,
                 fuel_rate_l_min=st.fuel_rate_l_min,
                 in_pit=st.in_pit,
                 tcs_time_s=st.tcs_time_s,

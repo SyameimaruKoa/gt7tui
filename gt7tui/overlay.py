@@ -71,7 +71,11 @@ def overlay_data(snap) -> dict:
         "speed": round(frame.speed_kph),
         "gear": frame.gear,
         "lap": frame.current_lap,
+        "pos": frame.position,
+        "total_pos": frame.total_positions,
+        "total_laps": frame.total_laps,
         "delta": None if snap.lap_delta_s is None else round(snap.lap_delta_s, 2),
+        "progress": None if snap.lap_progress is None else round(snap.lap_progress, 3),
         "elec": None if frame.energy_recovery is None else round(frame.energy_recovery, 2),
         "engine": None if frame.is_ev else round(frame.engine_output or 0.0, 2),
         "eng_on": bool(not frame.is_ev and (
@@ -188,8 +192,12 @@ function fuelHTML(d){
 function deltaHTML(d){
   if(d.delta===null) return 'Delta --';
   const c=d.delta<=0?'#4f4':'#f44';
-  return `Delta <span class="num" style="color:${c}">`+
+  let s=`Delta <span class="num" style="color:${c}">`+
     `${d.delta>=0?'+':''}${d.delta.toFixed(2)}s</span>`;
+  if(d.progress!==null&&d.progress!==undefined)
+    s+=`<div style="height:4px;background:rgba(255,255,255,.25);border-radius:2px;margin-top:3px">`+
+       `<div style="height:4px;width:${(d.progress*100).toFixed(1)}%;background:#fff;border-radius:2px"></div></div>`;
+  return s;
 }
 function elecHTML(d){
   const m=d.motors.some(v=>Math.abs(v)>0.005)?d.motors.map((v,i)=>`M${i} ${v>=0?'+':''}${v.toFixed(2)}`).join(' '):'';
@@ -220,6 +228,9 @@ _PAGES = {
         """<div class="live" id="w-delta" style="position:fixed;left:50%;top:14.5%;
             transform:translateX(-50%);font-size:28px;background:rgba(10,10,12,.55);padding:2px 14px;border-radius:6px;background:rgba(10,10,12,.45);border-radius:8px;padding:2px 16px;
             text-shadow:0 0 5px #000,0 0 5px #000"></div>
+        <div class="live" id="w-auto" style="display:none;position:fixed;left:50%;top:14.5%;
+            transform:translateX(-50%);font-size:22px;background:rgba(10,10,12,.55);border-radius:8px;padding:4px 18px;
+            text-shadow:0 0 5px #000,0 0 5px #000;font-variant-numeric:tabular-nums"></div>
         <div class="panel live" id="left-panel" style="position:fixed;left:16px;top:648px;width:245px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">TYRES</div>
@@ -272,7 +283,9 @@ _PAGES = {
           }
           document.getElementById('left-panel').style.display='block';
           document.getElementById('right-panel').style.display='block';
-          $('w-delta').innerHTML=d.auto?'AUTO DRIVE':(d.delta===null||Math.abs(d.delta)>10)?'':deltaHTML(d);$('w-delta').style.display=(d.auto||d.delta!==null)?'block':'none';
+          $('w-delta').innerHTML=(d.auto||d.delta===null||Math.abs(d.delta)>10)?'':deltaHTML(d);$('w-delta').style.display=(!d.auto&&d.delta!==null&&Math.abs(d.delta)<=10)?'block':'none';
+          const wa=$('w-auto');if(wa){wa.style.display=d.auto?'block':'none';
+            if(d.auto)wa.textContent=`AUTO  ${d.speed}km/h  Gear ${d.gear}  ${d.rpm}rpm  Lap ${d.lap}/${d.total_laps}  Pos ${d.pos}/${d.total_pos}`;}
           $('tyres').innerHTML=['FL','FR','RL','RR'].map(k=>{
             const t=d.tyres[k];
             const tag=t.lock?'LOCK':t.spin?'SPIN':t.hot?'HOT':'';
