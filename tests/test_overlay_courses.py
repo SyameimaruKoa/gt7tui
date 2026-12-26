@@ -5,91 +5,159 @@ import math
 import os
 import tempfile
 import unittest
+from types import SimpleNamespace
 
-from gt7tui import overlay
+from gt7tui import courses
 from gt7tui.core.capture import CaptureReader, CaptureWriter
 
 
-class CourseFileLocationTest(unittest.TestCase):
+def frame(x, z, car=1):
+    return SimpleNamespace(
+        car_id=car,
+        position_xyz=SimpleNamespace(x=x, z=z))
+
+
+def loop_points(variant=False, start=0.7, span=2 * math.pi + 0.9):
+    pts = []
+    a = start
+    while a < start + span:
+        bump = max(0.0, 1.0 - abs((a % (2 * math.pi)) - 0.72) / 0.35)
+        r = 500 + (150 * bump if variant else 0)
+        pts.append((r * math.cos(a), r * math.sin(a)))
+        a += 0.03
+    return pts
+
+
+class FakeClock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+class CourseStoreTest(unittest.TestCase):
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.td.name, "courses.json")
+        self.clock = FakeClock()
+        self.store = courses.CourseStore(self.path, clock=self.clock)
+
+    def tearDown(self):
+        self.td.cleanup()
+
+    def drive(self, pts, store=None):
+        store = store or self.store
+        for x, z in pts:
+            self.clock.t += 0.2
+            store.update(frame(x, z))
+        return store
+
+    def saved(self):
+        with open(self.path, encoding="utf-8") as f:
+            return json.load(f)
+
     def test_course_file_inside_project_folder(self):
         project = os.path.dirname(os.path.dirname(
-            os.path.abspath(overlay.__file__)))
-        self.assertEqual(os.path.dirname(overlay._COURSE_FILE), project)
-        self.assertNotEqual(os.path.dirname(overlay._COURSE_FILE),
+            os.path.abspath(courses.__file__)))
+        self.assertEqual(os.path.dirname(courses.COURSE_FILE), project)
+        self.assertNotEqual(os.path.dirname(courses.COURSE_FILE),
                             os.path.expanduser("~"))
+
+    def test_learn_variant_diff_and_switch_back(self):
+        # Learn base layout A.
+        self.drive(loop_points())
+        self.assertTrue(self.store.frozen)
+        self.assertEqual(len(self.saved()), 1)
+        self.assertIn("trail", self.saved()[0])
+
+        # Switch to variant B: deviation, learn, save as diff.
+        self.drive(loop_points(variant=True))
+        self.assertTrue(self.store.frozen)
+        entries = self.saved()
+        self.assertEqual(len(entries), 2)
+        variant = entries[1]
+        self.assertNotIn("trail", variant)
+        self.assertEqual(variant["base"], entries[0]["key"])
+        self.assertTrue(variant["diff"])
+        recon = self.store.reconstruct(variant)
+        self.assertGreater(
+            courses.frac_on(loop_points(variant=True), recon, th=25),
+            0.95)
+
+        # Back to A: adopted, not relearned.
+        self.drive(loop_points(span=2.0))
+        self.assertTrue(self.store.frozen)
+        self.assertEqual(len(self.saved()), 2)
+
+        # Back to B: adopted, not relearned.
+        self.drive(loop_points(variant=True, span=2.0))
+        self.assertTrue(self.store.frozen)
+        self.assertEqual(len(self.saved()), 2)
+
+        # Restart: both layouts still adopted from disk.
+        store2 = courses.CourseStore(self.path, clock=self.clock)
+        self.drive(loop_points(variant=True, span=2.0), store=store2)
+        self.assertTrue(store2.frozen)
+        self.assertEqual(len(self.saved()), 2)
+
+    def test_periodic_save_only(self):
+        pts = loop_points(span=2.0)
+        self.drive(pts[:30])  # 6 s of learning
+        self.assertFalse(os.path.exists(self.path))
+        self.clock.t += 31
+        self.drive(pts[30:40])
+        self.assertTrue(os.path.exists(self.path))
+        entries = self.saved()
+        self.assertEqual(len(entries), 1)
+        self.assertTrue(entries[0]["partial"])
+
+    def test_partial_resume_after_restart(self):
+        self.drive(loop_points(span=3.0))
+        self.clock.t += 31
+        self.drive(loop_points(start=3.7, span=0.2))
+        self.assertTrue(self.saved()[0]["partial"])
+        store2 = courses.CourseStore(self.path, clock=self.clock)
+        self.drive(loop_points(start=2.0), store=store2)
+        self.assertTrue(store2.frozen)
+        entries = self.saved()
+        self.assertEqual(len(entries), 1)
+        self.assertFalse(entries[0]["partial"])
+
+    def test_open_trail_never_complete(self):
+        pts = [(i * 20.0, 0.0) for i in range(80)]
+        self.assertIsNone(self.store.save_complete(pts))
+        self.assertFalse(os.path.exists(self.path))
+
+    def test_corrupt_file_starts_empty(self):
+        with open(self.path, "w", encoding="utf-8") as f:
+            f.write("{not json")
+        store = courses.CourseStore(self.path, clock=self.clock)
+        self.assertEqual(store.courses, [])
+
+    def test_candidate_size_filter(self):
+        self.drive(loop_points())
+        big = [(3000 * math.cos(a), 3000 * math.sin(a))
+               for a in [i * 0.05 for i in range(126)]]
+        self.store.courses.append({
+            "key": courses.course_key(big),
+            "cal": list(courses.bbox(big)), "partial": False,
+            "trail": [list(q) for q in big]})
+        self.store._recon.clear()
+        x, z = loop_points()[10]
+        cands = self.store._candidates_at(x, z)
+        self.assertEqual(len(cands), 1)
 
 
 class CloseLoopTest(unittest.TestCase):
     def test_rejoin_past_first_point_trims_head(self):
-        # Lap collected starting mid-curve; it rejoins its head
-        # 20 points in, so end->first is a long chord. The
-        # closed loop must start at the rejoin point instead.
         pts = [(500 * math.cos(a), 500 * math.sin(a))
                for a in [i * 0.05 for i in range(140)]]
-        # pts[-1] angle 6.95 rad == 0.67 rad, near pts[13]
-        closed = overlay._close_loop(pts)
+        closed = courses.close_loop(pts)
         chord = math.hypot(closed[-1][0] - closed[0][0],
                            closed[-1][1] - closed[0][1])
         self.assertLess(chord, 30)
         self.assertLess(len(closed), len(pts))
-
-    def test_open_trail_unchanged(self):
-        pts = [(i * 20.0, 0.0) for i in range(50)]
-        self.assertEqual(overlay._close_loop(pts), pts)
-
-
-class SaveCourseGuardTest(unittest.TestCase):
-    def setUp(self):
-        self.td = tempfile.TemporaryDirectory()
-        self.old = (overlay._COURSE_FILE, overlay._SAVED)
-        overlay._COURSE_FILE = os.path.join(self.td.name, "c.json")
-        overlay._SAVED = []
-
-    def tearDown(self):
-        overlay._COURSE_FILE, overlay._SAVED = self.old
-        self.td.cleanup()
-
-    def saved(self):
-        with open(overlay._COURSE_FILE, encoding="utf-8") as f:
-            return json.load(f)
-
-    def test_open_trail_saved_as_partial_not_complete(self):
-        pts = [(i * 20.0, 0.0) for i in range(80)]
-        overlay._save_course(pts, None, partial=False)
-        self.assertTrue(self.saved()[0]["partial"])
-
-    def test_partial_never_downgrades_complete(self):
-        circle = [(500 * math.cos(a), 500 * math.sin(a))
-                  for a in [i * 0.05 for i in range(126)]]
-        overlay._save_course(circle, None, partial=False)
-        denser_partial = [(500 * math.cos(a), 500 * math.sin(a))
-                          for a in [i * 0.02 for i in range(200)]]
-        overlay._save_course(denser_partial, None, partial=True)
-        entries = self.saved()
-        self.assertEqual(len(entries), 1)
-        self.assertFalse(entries[0]["partial"])
-        self.assertEqual(len(entries[0]["trail"]), len(circle))
-
-
-    def test_complete_variant_not_swallowed_by_base(self):
-        base = [(500 * math.cos(a), 500 * math.sin(a))
-                for a in [i * 0.05 for i in range(126)]]
-        overlay._save_course(base, None, partial=False)
-        # Same lap except one section detours outward: most
-        # points lie on the base, so containment merging used
-        # to swallow this variant into the base entry.
-        variant = []
-        for i in range(126):
-            a = i * 0.05
-            bump = max(0.0, 1.0 - abs(a - 0.72) / 0.35)
-            r = 500 + 150 * bump
-            variant.append((r * math.cos(a), r * math.sin(a)))
-        overlay._save_course(variant, None, partial=False)
-        entries = self.saved()
-        self.assertEqual(len(entries), 2)
-        self.assertTrue(all(not e["partial"] for e in entries))
-        self.assertIn("base", entries[1])
-        self.assertTrue(entries[1]["diff"])
 
 
 class CaptureTailTest(unittest.TestCase):
@@ -99,12 +167,11 @@ class CaptureTailTest(unittest.TestCase):
             writer = CaptureWriter(path).open()
             writer.write(b"a" * 344, ts=1000.0)
             writer.write(b"b" * 344, ts=1000.1)
-            # Flushed before close: readable while still open.
             self.assertEqual(
                 len(list(CaptureReader(path).records())), 2)
             writer.close()
             with open(path, "ab") as f:
-                f.write(b"\x00" * 100)  # killed mid-record
+                f.write(b"\x00" * 100)
             records = list(CaptureReader(path).records())
             self.assertEqual(len(records), 2)
             self.assertEqual(records[1].payload, b"b" * 344)

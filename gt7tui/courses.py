@@ -1,0 +1,556 @@
+"""Course layout learning for the demo overlay map.
+
+Implements docs spec (draft release): learn layouts from the
+driving trail, adopt saved layouts instead of relearning,
+keep variant layouts as diffs against a base layout, and
+keep learning state in RAM. Storage is written only on
+completion and on a 30 s periodic save, never per frame.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import time
+
+_PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+COURSE_FILE = os.path.join(_PROJECT_DIR, "gt7tui_courses.json")
+
+PERIODIC_SAVE_S = 30.0
+POINT_SPACING_M = 10.0
+TELEPORT_M = 300.0
+DEVIATION_M = 15.0
+DEVIATION_HITS = 5
+MATCH_M = 40.0
+
+
+def _dist(a, b):
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+
+def clean_trail(trail):
+    """Longest coherent segment; jumps over 80 m split segments."""
+    segs, cur = [], []
+    for q in trail or []:
+        if not q or (cur and _dist(q, cur[-1]) > 80):
+            if cur:
+                segs.append(cur)
+            cur = []
+        if q:
+            cur.append((float(q[0]), float(q[1])))
+    if cur:
+        segs.append(cur)
+    if not segs:
+        return []
+    return max(segs, key=lambda sg: sum(
+        _dist(b, a) for a, b in zip(sg, sg[1:])))
+
+
+def dist_to_trail(x, z, trail):
+    best = 1e18
+    pts = [q for q in trail if q]
+    for a, b in zip(pts, pts[1:]):
+        dx, dz = b[0] - a[0], b[1] - a[1]
+        t = 0.0 if dx == dz == 0 else max(0.0, min(1.0,
+            ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)))
+        best = min(best, math.hypot(x - (a[0] + t * dx),
+                                    z - (a[1] + t * dz)))
+    if len(pts) == 1:
+        best = _dist((x, z), pts[0])
+    return best
+
+
+def sparse(trail, limit=200):
+    pts = [q for q in trail if q]
+    if len(pts) <= limit:
+        return pts
+    step = len(pts) / limit
+    return [pts[int(i * step)] for i in range(limit)]
+
+
+def frac_on(trail, target, th=25.0):
+    pts = [q for q in trail if q]
+    if not pts:
+        return 0.0
+    sample = pts[::max(1, len(pts) // 60)]
+    sp = sparse(target)
+    return (sum(1 for q in sample
+                if dist_to_trail(q[0], q[1], sp) < th)
+            / len(sample))
+
+
+def bbox(trail):
+    xs = [q[0] for q in trail]
+    zs = [q[1] for q in trail]
+    return (min(xs), max(xs), min(zs), max(zs))
+
+
+def trail_length(trail):
+    return sum(_dist(b, a) for a, b in zip(trail, trail[1:])
+               if _dist(b, a) <= 80)
+
+
+def course_key(trail):
+    cal = bbox(trail)
+    return [round(cal[1] - cal[0]), round(cal[3] - cal[2]),
+            round(trail_length(trail))]
+
+
+def same_trail(a, b):
+    """Same layout: >99% of sampled points within 12 m.
+
+    A variant sharing most of the lap (measured 96.7% for a
+    chicane difference) is distinct by this test.
+    """
+    if not a or not b:
+        return False
+    ba, bb = bbox(a), bbox(b)
+    if any(abs(x - y) > 200 for x, y in zip(ba, bb)):
+        return False
+    return frac_on(a, b, th=12) > 0.99 or frac_on(b, a, th=12) > 0.99
+
+
+def close_loop(pts):
+    """Trim the duplicated head segment of a collected lap.
+
+    A lap ends where it rejoins its own head, usually well
+    past the first point. Closing end->first would draw a
+    long straight chord across the course, worst when both
+    points sit on a curve. Start the loop at the rejoin
+    point so the closing segment is one step.
+    """
+    pts = [tuple(q) for q in pts if q]
+    if len(pts) < 30:
+        return pts
+    head = pts[:max(3, len(pts) // 4)]
+    dists = [_dist(pts[-1], q) for q in head]
+    hi = min(range(len(dists)), key=lambda i: dists[i])
+    if dists[hi] < 30:
+        return pts[hi:]
+    return pts
+
+
+def make_diff(base, variant):
+    """Diff segments of variant against base, or None.
+
+    Returns a list of {"start", "end", "trail"} segments:
+    replacing base[start:end] with each segment trail (in
+    order, indices into the original base) reconstructs the
+    variant. Shared sections are not stored. Returns None
+    when the variant shares too little to be a variant.
+    """
+    if frac_on(variant, base, th=25) <= 0.7:
+        return None
+    sp = sparse(base)
+    off = [dist_to_trail(q[0], q[1], sp) > 20 for q in variant]
+    if not any(off):
+        return []
+    # Runs of off-base points, in variant order. A run may
+    # wrap around the start of the trail.
+    runs = []
+    i = 0
+    n = len(variant)
+    while i < n:
+        if not off[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and off[j]:
+            j += 1
+        runs.append([i, j])
+        i = j
+    if len(runs) > 1 and runs[0][0] == 0 and runs[-1][1] == n:
+        first = runs.pop(0)
+        runs[-1][1] = n + first[1]
+    segments = []
+    for a, b in runs:
+        # Connection points: the shared points either side.
+        start_pt = variant[(a - 1) % n]
+        end_pt = variant[b % n]
+        start = min(range(len(base)),
+                    key=lambda k: _dist(base[k], start_pt))
+        end = min(range(len(base)),
+                  key=lambda k: _dist(base[k], end_pt))
+        seg = [variant[k % n] for k in range(a, b)]
+        segments.append({"start": start, "end": end,
+                         "trail": [list(q) for q in seg]})
+    # Segments must apply in base order without overlap.
+    segments.sort(key=lambda s: s["start"])
+    for prev, cur in zip(segments, segments[1:]):
+        if cur["start"] < prev["end"]:
+            return None
+    if sum(len(s["trail"]) for s in segments) > 0.5 * n:
+        return None
+    return segments
+
+
+def apply_diff(base, segments):
+    out = []
+    pos = 0
+    for seg in sorted(segments, key=lambda s: s["start"]):
+        out.extend(base[pos:seg["start"]])
+        out.extend(tuple(q) for q in seg["trail"])
+        pos = seg["end"]
+    out.extend(base[pos:])
+    return out
+
+
+class CourseStore:
+    """Learning state machine, advanced by the sampler thread.
+
+    States: collecting (append points in driving order) and
+    frozen (a complete saved/closed layout is displayed;
+    only sustained deviation drops back to collecting).
+    """
+
+    def __init__(self, path=COURSE_FILE, clock=time.time):
+        self.path = path
+        self.clock = clock
+        self.courses = self._load()
+        self._recon = {}
+        self.trail = []
+        self.cal = None
+        self.car_id = None
+        self.dev_count = 0
+        self.rejected = set()
+        self.recent = []
+        self.match_t = 0.0
+        self.cand_t = 0.0
+        self.cand_list = []
+        self.dirty = False
+        self.last_write = clock()
+        self.pending_partial = None
+
+    # -- storage -------------------------------------------------
+
+    def _load(self):
+        try:
+            with open(self.path, encoding="utf-8-sig") as f:
+                data = json.load(f)
+            if isinstance(data, list):
+                return [c for c in data if isinstance(c, dict)]
+        except Exception:
+            pass
+        # Corrupt or missing file: start empty and relearn.
+        return []
+
+    def _write(self):
+        tmp = self.path + ".tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(self.courses, f)
+            os.replace(tmp, self.path)
+            self.dirty = False
+            self.last_write = self.clock()
+        except Exception:
+            pass
+
+    def _maybe_write_periodic(self):
+        if self.pending_partial is not None:
+            self._merge_partial(self.pending_partial)
+            self.pending_partial = None
+            self.dirty = True
+        if self.dirty and self.clock() - self.last_write >= PERIODIC_SAVE_S:
+            self._write()
+
+    # -- entry helpers -------------------------------------------
+
+    def reconstruct(self, entry):
+        """Full trail of an entry, from base + diff if variant."""
+        key = id(entry)
+        hit = self._recon.get(key)
+        if hit is not None:
+            return hit
+        if entry.get("trail"):
+            trail = clean_trail(entry["trail"])
+        elif entry.get("base") is not None and entry.get("diff") is not None:
+            base = self._find_base(entry["base"])
+            if base is None:
+                trail = []
+            else:
+                trail = apply_diff(self.reconstruct(base),
+                                   entry["diff"])
+        else:
+            trail = []
+        self._recon[key] = trail
+        return trail
+
+    def _find_base(self, base_key):
+        for c in self.courses:
+            if c.get("key") == base_key and c.get("trail"):
+                return c
+        return None
+
+    def _entry_id(self, entry):
+        return tuple(entry.get("key") or ())
+
+    def _complete_entries(self):
+        return [c for c in self.courses if not c.get("partial")]
+
+    def _drop_contained_partials(self, trail):
+        kept = []
+        for c in self.courses:
+            if c.get("partial"):
+                ct = clean_trail(c.get("trail") or [])
+                if ct and (same_trail(ct, trail)
+                           or frac_on(ct, trail, th=25) > 0.9):
+                    continue
+            kept.append(c)
+        self.courses = kept
+
+    def _merge_partial(self, trail):
+        trail = clean_trail(trail)
+        if len(trail) < 30:
+            return
+        for c in self.courses:
+            if not c.get("partial"):
+                continue
+            ct = clean_trail(c.get("trail") or [])
+            if not ct:
+                continue
+            if (same_trail(trail, ct)
+                    or frac_on(ct, trail, th=25) > 0.9
+                    or frac_on(trail, ct, th=25) > 0.9):
+                if len(trail) > len(ct):
+                    c["trail"] = [list(q) for q in trail]
+                    c["key"] = course_key(trail)
+                    c["cal"] = list(bbox(trail))
+                return
+            stitched = self._stitch(ct, trail)
+            if stitched is not None:
+                c["trail"] = [list(q) for q in stitched]
+                c["key"] = course_key(stitched)
+                c["cal"] = list(bbox(stitched))
+                return
+        self.courses.append({
+            "key": course_key(trail), "cal": list(bbox(trail)),
+            "partial": True,
+            "trail": [list(q) for q in trail]})
+
+    @staticmethod
+    def _stitch(a, b):
+        """Join two partial arcs that overlap at the seam."""
+        for first, second in ((a, b), (b, a)):
+            for k in range(min(10, len(first))):
+                seam = first[len(first) - 1 - k]
+                near = min(range(min(10, len(second))),
+                           key=lambda i: _dist(second[i], seam))
+                if _dist(second[near], seam) < 15:
+                    return first[:len(first) - k] + second[near + 1:]
+        return None
+
+    def save_complete(self, trail):
+        """Save a closed lap immediately (completion write)."""
+        trail = close_loop(clean_trail(trail))
+        if len(trail) < 30:
+            return None
+        if _dist(trail[-1], trail[0]) > 60:
+            # Does not actually close: never a complete course.
+            self.pending_partial = trail
+            return None
+        for c in self._complete_entries():
+            if same_trail(trail, self.reconstruct(c)):
+                self._drop_contained_partials(trail)
+                self.dirty = True
+                self._write()
+                return c
+        # Variant of a known base layout: store diff only.
+        best = None
+        for c in self._complete_entries():
+            root = c if c.get("trail") else self._find_base(
+                c.get("base"))
+            if root is None:
+                continue
+            base_trail = self.reconstruct(root)
+            frac = frac_on(trail, base_trail, th=25)
+            if best is None or frac > best[0]:
+                best = (frac, root, base_trail)
+        entry = {"key": course_key(trail),
+                 "cal": list(bbox(trail)), "partial": False}
+        segments = None
+        if best is not None and best[0] > 0.7:
+            segments = make_diff(best[2], trail)
+        if segments:
+            entry["base"] = best[1]["key"]
+            entry["diff"] = segments
+        else:
+            entry["trail"] = [list(q) for q in trail]
+        self.courses.append(entry)
+        self._recon.pop(id(entry), None)
+        self._drop_contained_partials(trail)
+        self._write()
+        return entry
+
+    # -- identification ------------------------------------------
+
+    def _candidates_at(self, x, z):
+        found = []
+        for c in self._complete_entries():
+            if self._entry_id(c) in self.rejected:
+                continue
+            trail = self.reconstruct(c)
+            if len(trail) < 30:
+                continue
+            cal = bbox(trail)
+            if not (cal[0] - MATCH_M <= x <= cal[1] + MATCH_M
+                    and cal[2] - MATCH_M <= z <= cal[3] + MATCH_M):
+                continue
+            if dist_to_trail(x, z, sparse(trail)) < MATCH_M:
+                found.append((cal[1] - cal[0], cal[3] - cal[2],
+                              c, trail))
+        if not found:
+            return []
+        # Variants share bbox size; a different course whose
+        # coordinates happen to overlap (Sarthe vs Fuji) does
+        # not. Keep only the size group of the smallest.
+        w0, h0 = min((w + h, w, h) for w, h, _c, _t in found)[1:]
+        return [(c, t) for w, h, c, t in found
+                if abs(w - w0) < 0.25 * w0
+                and abs(h - h0) < 0.25 * h0]
+
+    def candidates(self, x, z):
+        now = self.clock()
+        if now - self.cand_t < 1.0:
+            return self.cand_list
+        self.cand_t = now
+        self.cand_list = [
+            t[::max(1, len(t) // 400)]
+            for _c, t in self._candidates_at(x, z)]
+        return self.cand_list
+
+    def _adopt(self, entry, trail):
+        self.trail = list(trail)
+        self.cal = bbox(trail)
+        self.dev_count = 0
+        # Rejection lasts only until another layout is
+        # adopted, so switching back re-adopts.
+        self.rejected.clear()
+        return self.cal
+
+    def _try_adopt(self, x, z):
+        for entry, trail in sorted(
+                self._candidates_at(x, z),
+                key=lambda et: -len(et[1])):
+            # Do not adopt a layout the collected trail has
+            # already deviated from: that is a variant being
+            # learned, not this layout.
+            if len(self.trail) >= 15 and any(
+                    dist_to_trail(q[0], q[1], sparse(trail)) > 25
+                    for q in self.trail[::max(1, len(self.trail) // 30)]):
+                continue
+            return self._adopt(entry, trail)
+        return None
+
+    def _try_resume_partial(self, x, z):
+        best = None
+        for c in self.courses:
+            if not c.get("partial"):
+                continue
+            ct = clean_trail(c.get("trail") or [])
+            if len(ct) < 30:
+                continue
+            k = min(range(len(ct)),
+                    key=lambda i: _dist(ct[i], (x, z)))
+            if _dist(ct[k], (x, z)) < 25:
+                if best is None or len(ct) > len(best[0]):
+                    best = (ct, k)
+        if best is None:
+            return False
+        ct, k = best
+        # Keep the arc ahead of the car; the arc behind is
+        # re-collected before the lap closes.
+        self.trail = list(ct[k:])
+        return True
+
+    # -- state machine -------------------------------------------
+
+    def update(self, frame):
+        x, z = frame.position_xyz.x, frame.position_xyz.z
+        if self.car_id != frame.car_id:
+            self.car_id = frame.car_id
+            self.cal = None
+            self.trail = []
+            self.dev_count = 0
+            self.rejected.clear()
+            self.recent = []
+        self.recent.append((x, z))
+        self.recent = self.recent[-12:]
+        self._maybe_write_periodic()
+
+        if self.cal is not None:
+            if self.trail and dist_to_trail(x, z, self.trail) > DEVIATION_M:
+                self.dev_count += 1
+                if self.dev_count >= DEVIATION_HITS:
+                    # Sustained deviation: wrong layout. Reject
+                    # it, then adopt another saved layout if
+                    # one matches, else learn from here.
+                    for c in self._complete_entries():
+                        if same_trail(self.trail,
+                                      self.reconstruct(c)):
+                            self.rejected.add(self._entry_id(c))
+                    self.cal = None
+                    self.trail = []
+                    self.dev_count = 0
+                    self.match_t = 0.0
+                else:
+                    return self.cal
+            else:
+                self.dev_count = 0
+                return self.cal
+
+        # Collecting: adopt a saved complete layout if on one.
+        now = self.clock()
+        if now - self.match_t > 1.0:
+            self.match_t = now
+            adopted = self._try_adopt(x, z)
+            if adopted is not None:
+                return adopted
+            if not self.trail:
+                self._try_resume_partial(x, z)
+
+        if not self.trail:
+            self.trail = [(x, z)]
+            return None
+        jump = _dist((x, z), self.trail[-1])
+        if jump > TELEPORT_M:
+            # Teleport / course change: start over. The RAM
+            # partial is kept for the next periodic save.
+            if len(self.trail) >= 30:
+                self.pending_partial = list(self.trail)
+            self.trail = [(x, z)]
+            self.rejected.clear()
+            return None
+        if jump > POINT_SPACING_M:
+            self.trail.append((x, z))
+            self.pending_partial = list(self.trail)
+        if len(self.trail) <= 60:
+            return None
+        cal = bbox(self.trail)
+        w, h = cal[1] - cal[0], cal[3] - cal[2]
+        length = trail_length(self.trail)
+        head = self.trail[:max(3, len(self.trail) // 10)]
+        dists = [_dist((x, z), q) for q in head]
+        hi = min(range(len(dists)), key=lambda i: dists[i])
+        # Arc length must cover the bbox: a round course has
+        # length ~1.57*(w+h), so 1.8*(w+h) never closes it.
+        if length > 2.2 * max(w, h) and dists[hi] < 30:
+            trimmed = self.trail[hi:]
+            if _dist((x, z), trimmed[-1]) > 1:
+                trimmed.append((x, z))
+            entry = self.save_complete(trimmed)
+            if entry is not None:
+                self.pending_partial = None
+                return self._adopt(entry, self.reconstruct(entry)
+                                   if entry.get("diff") is not None
+                                   else trimmed)
+            self.trail = trimmed
+            return bbox(trimmed)
+        return cal
+
+    @property
+    def frozen(self):
+        return self.cal is not None
+
+    def display_trail(self):
+        step = max(1, len(self.trail) // 400)
+        return list(self.trail[::step])
