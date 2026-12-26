@@ -515,9 +515,6 @@ _PAGES = {
             ctx.lineTo(pb[0],pb[1]);ctx.stroke();
           }
           ctx.setLineDash([]);ctx.shadowBlur=0;
-          const p=proj([d.pos_x,d.pos_z,d.pos_y||y0]);
-          ctx.fillStyle='#e60012';ctx.strokeStyle='#fff';ctx.lineWidth=2;
-          ctx.beginPath();ctx.arc(p[0],p[1],8,0,7);ctx.fill();ctx.stroke();
           ctx.font='bold 20px sans-serif';
           ctx.fillStyle=d.map_frozen?'#4f4':'#fc0';
           ctx.fillText(d.map_frozen?'COMPLETE':'LEARNING',14,28);
@@ -527,6 +524,9 @@ _PAGES = {
           }
           const mc=window._mapCache.getContext('2d');
           mc.clearRect(0,0,W,H);mc.drawImage(cv,0,0);
+          const p=proj([d.pos_x,d.pos_z,d.pos_y||y0]);
+          ctx.fillStyle='#e60012';ctx.strokeStyle='#fff';ctx.lineWidth=2;
+          ctx.beginPath();ctx.arc(p[0],p[1],8,0,7);ctx.fill();ctx.stroke();
         }
         function renderDemo(d){
           updateMapDot(d);
