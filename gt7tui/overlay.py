@@ -27,6 +27,7 @@ _COURSE_FILE = os.path.join(os.path.expanduser("~"), ".gt7tui_courses.json")
 _SAVED = None
 _CAND = None
 _CAND_HITS = []
+_CAND_CAL = None
 _SIG = None
 _SIG_SINCE = 0.0
 
@@ -98,12 +99,28 @@ def _clean_trail(trail):
         for a, b in zip(sg, sg[1:])))
 
 
+def _dist_to_trail(x, z, trail):
+    best = 1e18
+    pts = [q for q in trail if q]
+    for a, b in zip(pts, pts[1:]):
+        dx, dz = b[0] - a[0], b[1] - a[1]
+        t = 0.0 if dx == dz == 0 else max(0.0, min(1.0,
+            ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)))
+        best = min(best, math.hypot(x - (a[0] + t * dx),
+                                    z - (a[1] + t * dz)))
+    return best
+
+
 def _match_saved(x, z):
     for c in _load_courses():
-        cal = c["cal"]
-        if cal[0] <= x <= cal[1] and cal[2] <= z <= cal[3]:
-            if any(math.hypot(x - q[0], z - q[1]) < 25
-                   for q in c["trail"] if q):
+        cleaned = _clean_trail(c["trail"])
+        if len(cleaned) < 40:
+            continue
+        xs = [q[0] for q in cleaned]; zs = [q[1] for q in cleaned]
+        cal = (min(xs), max(xs), min(zs), max(zs))
+        if cal[0] - 40 <= x <= cal[1] + 40 and \
+                cal[2] - 40 <= z <= cal[3] + 40:
+            if _dist_to_trail(x, z, cleaned) < 40:
                 return c
     return None
 
@@ -112,7 +129,7 @@ def _map_cal(frame):
     # Trail/calibration live server-side: an OBS browser-source
     # refresh must not wipe the lap of trail the calibration
     # needs (that was why the dot never settled).
-    global _CAL, _CAL_CAR, _CAND, _CAND_HITS
+    global _CAL, _CAL_CAR, _CAND, _CAND_HITS, _CAND_CAL
     x, z = frame.position_xyz.x, frame.position_xyz.z
     pts = [q for q in _TRAIL if q]
     if _CAL_CAR != frame.car_id or (pts and _CAL is None and math.hypot(
@@ -126,6 +143,7 @@ def _map_cal(frame):
         _CAL_CAR = frame.car_id
         _CAND = _match_saved(x, z)
         _CAND_HITS = [(x, z)] if _CAND else []
+        _CAND_CAL = None
     if _CAL is not None:
         # Frozen: keep the first lap only. But if the car is far
         # from every trail point, the frozen/saved course is the
@@ -136,18 +154,25 @@ def _map_cal(frame):
             _CAL = None
         else:
             return _CAL
+    if _CAL is None and _CAND is None:
+        # Retry: the first frame may miss the saved trail (line /
+        # poll spacing), and then adoption would never happen.
+        _CAND = _match_saved(x, z)
+        _CAND_HITS = [(x, z)] if _CAND else []
     if _CAND is not None:
+        cleaned = _clean_trail(_CAND["trail"])
+        xs = [q[0] for q in cleaned]; zs = [q[1] for q in cleaned]
+        _CAND_CAL = (min(xs), max(xs), min(zs), max(zs))
         # Unknown-course guard: a saved map is adopted only after
         # the car stays on its trail at 3 points >150 m apart.
         # Until then the fresh trail below is what gets drawn.
-        if min(math.hypot(x - q[0], z - q[1])
-               for q in _CAND["trail"] if q) > 25:
+        if _dist_to_trail(x, z, cleaned) > 40:
             _CAND = None
             _CAND_HITS = []
+            _CAND_CAL = None
         elif all(math.hypot(x - a, z - b) > 150 for a, b in _CAND_HITS):
             _CAND_HITS.append((x, z))
             if len(_CAND_HITS) >= 3:
-                cleaned = _clean_trail(_CAND["trail"])
                 _TRAIL.clear()
                 _TRAIL.extend(cleaned)
                 partial = (_CAND.get("partial", False)
@@ -156,6 +181,7 @@ def _map_cal(frame):
                 _CAL = None if partial else tuple(_CAND["cal"])
                 _CAND = None
                 _CAND_HITS = []
+                _CAND_CAL = None
                 if not partial:
                     return _CAL
     pts = [q for q in _TRAIL if q]
@@ -210,8 +236,8 @@ def _map_cal(frame):
             _save_course(_TRAIL, cal)
         elif len(_TRAIL) % 100 == 0:
             _save_course(_TRAIL, cal, partial=True)
-        return cal
-    return None
+        return _CAND_CAL or cal
+    return _CAND_CAL
 
 
 def overlay_data(snap) -> dict:
@@ -518,7 +544,8 @@ _PAGES = {
           cv.style.display='block';
           const tr=d.map_trail.filter(q=>q);
           let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
-          for(const q of tr){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);z0=Math.min(z0,q[1]);z1=Math.max(z1,q[1]);}
+          if(d.map_cal){[x0,x1,z0,z1]=d.map_cal;}
+          else for(const q of tr){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);z0=Math.min(z0,q[1]);z1=Math.max(z1,q[1]);}
           const W=cv.width,H=cv.height,pad=18;
           const sc=Math.min((W-pad*2)/Math.max(x1-x0,1),(H-pad*2)/Math.max(z1-z0,1));
           const ox=W/2-(x0+x1)/2*sc, oy=H/2-(z0+z1)/2*sc;
