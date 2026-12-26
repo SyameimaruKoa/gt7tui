@@ -144,14 +144,20 @@ def _map_cal(frame):
 def overlay_data(snap) -> dict:
     frame = snap.frame
     if frame is None:
-        return {"waiting": True}
+        return {"waiting": True, "error": True, "age_s": None,
+                "last_time": None}
     age = time.time() - snap.last_packet_time if snap.last_packet_time else 999.0
     # Menu is flags 0 / lap -1 while stationary. Demo auto-drive can
     # share flags 0 / lap -1 (time trial) while moving: that is auto.
     menu = (frame.flags_8e == 0 and frame.current_lap < 0
             and frame.speed_kph <= 5)
-    if age > 5.0 or menu:
-        return {"waiting": True, "car_id": frame.car_id}
+    if age > 5.0:
+        return {"waiting": True, "error": True, "car_id": frame.car_id,
+                "age_s": round(age),
+                "last_time": time.strftime(
+                    "%H:%M:%S", time.localtime(snap.last_packet_time))}
+    if menu:
+        return {"waiting": True, "error": False, "car_id": frame.car_id}
     q = frame.rotation_pyr
     qw = frame.north_south
     fwd_y = -2.0 * (q.y * q.z + q.x * qw)
@@ -280,6 +286,11 @@ body{margin:0;background:transparent;color:#fff;
 #waiting{position:fixed;inset:0;display:none;align-items:center;
  justify-content:center;font-size:42px;letter-spacing:8px;
  text-shadow:0 0 6px #000}
+#connerr{position:fixed;left:50%;top:24px;transform:translateX(-50%);
+ display:none;background:rgba(60,0,0,.88);border:2px solid #e60012;
+ border-radius:8px;padding:10px 22px;font-size:24px;font-weight:bold;
+ letter-spacing:.06em;text-align:center;text-shadow:0 1px 2px #000;z-index:50}
+#connerr small{display:block;font-size:16px;font-weight:normal;color:#fbb}
 """
 
 _JS = """
@@ -295,10 +306,22 @@ async function tick(){
   try{
     const d=await (await fetch('/data')).json();
     $('waiting').style.display='none';
+    const ce=$('connerr');
+    if(d.error){
+      ce.style.display='block';
+      ce.innerHTML='TELEMETRY ERROR 接続不良'+
+        '<small>'+(d.last_time?
+          '最終受信 '+d.last_time+'（'+d.age_s+'秒前）':
+          'パケット未受信')+'</small>';
+    }else ce.style.display='none';
     document.querySelectorAll('.live').forEach(e=>e.style.display=d.waiting?'none':'');
     if(d.waiting) return;
     render(d);
-  }catch(e){}
+  }catch(e){
+    const ce=$('connerr');
+    ce.style.display='block';
+    ce.innerHTML='TELEMETRY ERROR 接続不良<small>オーバーレイサーバー応答なし</small>';
+  }
 }
 setInterval(tick,100); tick();
 """
@@ -349,7 +372,7 @@ function statsHTML(d){
 def _page(body: str, render: str, extra_css: str = "") -> bytes:
     html = (f"<!DOCTYPE html><html><head><meta charset='utf-8'>"
             f"<style>{_CSS}{extra_css}</style></head><body>"
-            f"<div id='waiting'>WAITING</div>{body}"
+            f"<div id='waiting'>WAITING</div><div id='connerr'></div>{body}"
             f"<script>{_COMMON}{render}{_JS}</script></body></html>")
     return html.encode()
 
