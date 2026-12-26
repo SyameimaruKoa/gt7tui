@@ -197,35 +197,37 @@ def _page(body: str, render: str, extra_css: str = "") -> bytes:
 
 _PAGES = {
     "/overlay": _page(
-        """<div class="live" id="w-delta" style="position:fixed;left:56%;top:22.5%;
+        """<div class="live" id="w-delta" style="position:fixed;left:56.5%;top:22.5%;
             font-size:24px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" id="t-FL" style="position:fixed;left:11.5%;bottom:9.5%
-            font-size:16px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" id="t-FR" style="position:fixed;left:15.5%;bottom:9.5%;
-            font-size:16px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" id="t-RL" style="position:fixed;left:11.5%;bottom:1.5%
-            font-size:16px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" id="t-RR" style="position:fixed;left:15.5%;bottom:1.5%;
-            font-size:16px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" style="position:fixed;left:38.5%;bottom:0.2%;
-            font-size:15px;line-height:1.4;text-shadow:0 0 5px #000,0 0 5px #000">
+        <div class="live" style="position:fixed;left:19%;top:78.5%;width:160px;
+            font-size:15px;line-height:1.35;text-shadow:0 0 5px #000,0 0 5px #000;
+            display:grid;grid-template-columns:1fr 1fr">
+          <div id="t-FL"></div><div id="t-FR"></div>
+          <div id="t-RL"></div><div id="t-RR"></div>
+        </div>
+        <div class="live" style="position:fixed;left:11%;top:87%;width:86px;
+            font-size:14px;line-height:1.4;text-shadow:0 0 5px #000,0 0 5px #000">
           <div id="fuel"></div><div id="elec"></div>
         </div>
-        <div class="live" style="position:fixed;right:12%;bottom:9%;
-            font-size:17px;text-align:right;text-shadow:0 0 5px #000,0 0 5px #000">
+        <div class="live" style="position:fixed;left:76%;top:42.5%;width:130px;
+            font-size:17px;text-shadow:0 0 5px #000,0 0 5px #000">
           G <span class="num" id="g"></span><br>
           Beta <span class="num" id="beta"></span>
         </div>""",
         """function render(d){
           $('w-delta').innerHTML=deltaHTML(d);
-          $('elec').innerHTML=`Elec <span class="num">${d.elec===null?'--':d.elec.toFixed(2)}</span>`+(d.engine===null?'':` Engine <span class="num">${d.engine.toFixed(2)}</span>`)+` <span class="lamp ${d.eng_on?'on':''}">ENG</span>`;
+          $('elec').innerHTML=`Elec <span class="num">${d.elec===null?'--':d.elec.toFixed(2)}</span>`+
+            (d.engine===null?'':`<br>Eng <span class="num">${d.engine.toFixed(2)}</span>`)+
+            `<br><span class="lamp ${d.eng_on?'on':''}">ENG</span>`;
           for(const k of ['FL','FR','RL','RR']){
             const t=d.tyres[k];
             const cls=t.lock?'lock':t.spin?'spin':t.hot?'hot':'';
             $('t-'+k).innerHTML=`<span class="num ${cls}">${t.temp}°C</span>`+
-              ` ${t.slip===null?'--':t.slip.toFixed(2)}`;
+              `<br>${t.slip===null?'--':t.slip.toFixed(2)}`;
           }
-          $('fuel').innerHTML=fuelHTML(d);
+          $('fuel').innerHTML=d.is_ev?`Charge<br><span class="num">${d.fuel}</span>`:
+            (d.fuel_per_lap>0?`<span class="num">${d.fuel_per_lap}</span>L/lap<br>~${d.laps_left}laps`:
+             `Fuel<br><span class="num">${d.fuel}L</span>`);
           $('g').textContent=d.g_lat.toFixed(2)+' / '+d.g_long.toFixed(2)+'g';
           $('beta').textContent=d.beta.toFixed(1)+'°';
         }"""),
