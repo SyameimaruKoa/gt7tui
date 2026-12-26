@@ -297,8 +297,8 @@ _PAGES = {
               md.style.display='block';
               md.style.left=(mx+mw/2+(d.pos_x-(x0+x1)/2)*sc)+'px';
               md.style.top=(my+mh/2+(d.pos_z-(z0+z1)/2)*sc)+'px';}}
-          document.getElementById('left-panel').style.top=d.auto?'528px':'648px';
-          document.getElementById('right-panel').style.top=d.auto?'528px':'648px';
+          for(const id of ['left-panel','right-panel']){const el=document.getElementById(id);
+            el.style.top=d.auto?'528px':'648px';el.style.fontSize=d.auto?'14px':'15px';}
           const wa=$('w-auto');if(wa){wa.style.display=d.auto?'block':'none';
             if(d.auto){const rf=d.rev_limit>0?Math.min(100,d.rpm/d.rev_limit*100):0;
               wa.innerHTML=`<span style="font-size:34px;font-weight:bold">${d.speed}</span>km/h`+
