@@ -315,8 +315,8 @@ _PAGES = {
           // settings centre-bottom. Panels go in the large free
           // centre area, unrelated to race positions.
           const lp=document.getElementById('left-panel'),rp=document.getElementById('right-panel');
-          if(d.auto){lp.style.left='520px';lp.style.top='270px';lp.style.width='340px';lp.style.fontSize='16px';
-            rp.style.left='876px';rp.style.top='270px';rp.style.width='340px';rp.style.fontSize='16px';}
+          if(d.auto){lp.style.left='660px';lp.style.top='270px';lp.style.width='340px';lp.style.fontSize='16px';
+            rp.style.left='1016px';rp.style.top='270px';rp.style.width='340px';rp.style.fontSize='16px';}
           else{lp.style.left='16px';lp.style.top='648px';lp.style.width='245px';lp.style.fontSize='15px';
             rp.style.left='277px';rp.style.top='648px';rp.style.width='245px';rp.style.fontSize='15px';}
           const wa=$('w-auto');if(wa){wa.style.display=d.auto?'block':'none';wa.style.left='868px';wa.style.top='130px';wa.style.width='680px';wa.style.boxSizing='border-box';
