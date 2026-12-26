@@ -28,7 +28,10 @@ _SAVED = None
 _CAND = None
 _CAND_HITS = []
 _CAND_CAL = None
-_REJECTED = set()
+_REJECTED_TRAILS = []
+_CAND_DEV = 0
+_DEV_PTS = []
+_LAST_SAVE_LEN = 0
 _DEV_COUNT = 0
 _CAL_KEY = None
 _SIG = None
@@ -48,7 +51,7 @@ def _load_courses():
 
 def _save_course(trail, cal, partial=False):
     trail = _clean_trail(trail)
-    if len(trail) < 40:
+    if len(trail) < 30:
         return
     xs = [q[0] for q in trail]; zs = [q[1] for q in trail]
     cal = (min(xs), max(xs), min(zs), max(zs))
@@ -60,22 +63,25 @@ def _save_course(trail, cal, partial=False):
                  if math.hypot(b[0] - a[0], b[1] - a[1]) <= 80)
     key = [round(cal[1] - cal[0]), round(cal[3] - cal[2]), round(length)]
     courses = _load_courses()
+    merged = None
     for c in courses:
-        sample = pts[::20]
-        frac = (sum(1 for q in sample
-                    if _dist_to_trail(q[0], q[1], c["trail"]) < 25)
-                / max(1, len(sample)))
-        if frac > 0.98 and all(abs(a - b) < 30
-                               for a, b in zip(c["key"], key)):
-            if len(trail) >= len(c["trail"]) or not partial:
-                c["trail"] = [list(q) for q in trail]
-                c["cal"] = list(cal)
-                c["key"] = key
-                c["partial"] = partial
-            break
-    else:
+        if _same_trail(trail, _clean_trail(c["trail"])):
+            if merged is None:
+                merged = c
+                if len(trail) >= len(c["trail"]) or not partial:
+                    c["trail"] = [list(q) for q in trail]
+                    c["cal"] = list(cal)
+                    c["key"] = key
+                    c["partial"] = partial
+    if merged is None:
         courses.append({"key": key, "cal": list(cal), "partial": partial,
                         "trail": [list(q) for q in trail]})
+    else:
+        # Collapse duplicate partials of the same course/variant:
+        # they were the re-adoption source after a rejection.
+        courses[:] = [c for c in courses if c is merged
+                      or not _same_trail(_clean_trail(c["trail"]),
+                                         _clean_trail(merged["trail"]))]
     try:
         with open(_COURSE_FILE, "w", encoding="utf-8") as f:
             json.dump(courses, f)
@@ -116,12 +122,38 @@ def _dist_to_trail(x, z, trail):
     return best
 
 
+def _frac_on(trail, target, th=12.0):
+    pts = [q for q in trail if q]
+    sample = pts[::max(1, len(pts) // 60)]
+    if not sample:
+        return 0.0
+    return (sum(1 for q in sample
+                if _dist_to_trail(q[0], q[1], target) < th)
+            / len(sample))
+
+
+def _same_trail(a, b):
+    # Same course/variant (incl. a partial contained in a longer
+    # trail): >99% of sampled points within 12 m. Chicane vs
+    # no-chicane measured 96.7% -- distinct.
+    return _frac_on(a, b) > 0.99 or _frac_on(b, a) > 0.99
+
+
+def _is_rejected(trail):
+    return any(_same_trail(trail, r) for r in _REJECTED_TRAILS)
+
+
+def _reject(trail):
+    trail = [tuple(q) for q in trail if q]
+    if trail and not _is_rejected(trail):
+        _REJECTED_TRAILS.append(trail)
+
+
 def _match_saved(x, z):
-    for c in _load_courses():
-        if tuple(c["key"]) in _REJECTED:
-            continue
+    for c in sorted(_load_courses(),
+                    key=lambda c: -len(c["trail"])):
         cleaned = _clean_trail(c["trail"])
-        if len(cleaned) < 40:
+        if len(cleaned) < 30 or _is_rejected(cleaned):
             continue
         xs = [q[0] for q in cleaned]; zs = [q[1] for q in cleaned]
         cal = (min(xs), max(xs), min(zs), max(zs))
@@ -136,8 +168,15 @@ def _map_cal(frame):
     # Trail/calibration live server-side: an OBS browser-source
     # refresh must not wipe the lap of trail the calibration
     # needs (that was why the dot never settled).
-    global _CAL, _CAL_CAR, _CAND, _CAND_HITS, _CAND_CAL, _DEV_COUNT, _CAL_KEY
+    global _CAL, _CAL_CAR, _CAND, _CAND_HITS, _CAND_CAL, _DEV_COUNT, _CAL_KEY, _CAND_DEV, _LAST_SAVE_LEN
     x, z = frame.position_xyz.x, frame.position_xyz.z
+    # A rejection is scoped to its course area: it survives car
+    # changes (clearing it there restarted the reject/re-adopt
+    # loop) and is forgotten only far from that course.
+    _REJECTED_TRAILS[:] = [
+        r for r in _REJECTED_TRAILS
+        if min(q[0] for q in r) - 1000 <= x <= max(q[0] for q in r) + 1000
+        and min(q[1] for q in r) - 1000 <= z <= max(q[1] for q in r) + 1000]
     pts = [q for q in _TRAIL if q]
     if _CAL_CAR != frame.car_id or (pts and _CAL is None and math.hypot(
             x - pts[-1][0], z - pts[-1][1]) > 500):
@@ -148,7 +187,6 @@ def _map_cal(frame):
         _TRAIL.clear()
         _CAL = None
         _CAL_KEY = None
-        _REJECTED.clear()
         _CAL_CAR = frame.car_id
         _CAND = _match_saved(x, z)
         _CAND_HITS = [(x, z)] if _CAND else []
@@ -159,19 +197,26 @@ def _map_cal(frame):
         # wrong one (false match / early close): reset and relearn.
         if pts and _dist_to_trail(x, z, pts) > 25:
             _DEV_COUNT += 1
+            _DEV_PTS.append((x, z))
             if _DEV_COUNT >= 5:
                 # Wrong variant (e.g. chicane vs no-chicane): the
                 # car leaves the saved line where they differ.
-                if _CAL_KEY:
-                    _REJECTED.add(_CAL_KEY)
+                # Reject by trail similarity so duplicate partials
+                # of the same variant cannot be re-adopted, and
+                # seed relearning with the deviating points.
+                _reject(pts)
                 _TRAIL.clear()
+                _TRAIL.extend(_DEV_PTS)
+                _DEV_PTS.clear()
                 _CAL = None
                 _CAL_KEY = None
                 _DEV_COUNT = 0
+                _LAST_SAVE_LEN = 0
             else:
                 return _CAL
         else:
             _DEV_COUNT = 0
+            _DEV_PTS.clear()
             return _CAL
     if _CAL is None and _CAND is None:
         # Retry: the first frame may miss the saved trail (line /
@@ -186,11 +231,15 @@ def _map_cal(frame):
         # the car stays on its trail at 3 points >150 m apart.
         # Until then the fresh trail below is what gets drawn.
         if _dist_to_trail(x, z, cleaned) > 40:
-            _REJECTED.add(tuple(_CAND["key"]))
-            _CAND = None
-            _CAND_HITS = []
-            _CAND_CAL = None
-        elif all(math.hypot(x - a, z - b) > 150 for a, b in _CAND_HITS):
+            _CAND_DEV += 1
+            if _CAND_DEV >= 5:
+                _reject(cleaned)
+                _CAND = None
+                _CAND_HITS = []
+                _CAND_CAL = None
+                _CAND_DEV = 0
+        elif not (_CAND_DEV := 0) and all(
+                math.hypot(x - a, z - b) > 150 for a, b in _CAND_HITS):
             _CAND_HITS.append((x, z))
             if len(_CAND_HITS) >= 3:
                 _TRAIL.clear()
@@ -241,7 +290,7 @@ def _map_cal(frame):
         if seg_len > 1000:
             _TRAIL[:] = last
     pts = [q for q in _TRAIL if q]
-    if len(pts) > 40:
+    if len(pts) > 30:
         xs = [q[0] for q in pts]
         zs = [q[1] for q in pts]
         cal = (min(xs), max(xs), min(zs), max(zs))
@@ -250,12 +299,14 @@ def _map_cal(frame):
                      if math.hypot(b[0] - a[0], b[1] - a[1]) <= 80)
         coherent = all(math.hypot(b[0] - a[0], b[1] - a[1]) <= 80
                        for a, b in zip(pts, pts[1:]))
-        closed = (coherent and length > 3000 and len(pts) > 200 and any(
-            math.hypot(x - q[0], z - q[1]) < 40 for q in pts[:20]))
+        # Small courses too: a ~700 m lap is ~70 trail points.
+        closed = (coherent and length > 700 and len(pts) > 60 and any(
+            math.hypot(x - q[0], z - q[1]) < 30 for q in pts[:3]))
         if closed:
             _CAL = cal
             _save_course(_TRAIL, cal)
-        elif len(_TRAIL) % 100 == 0:
+        elif len(pts) - _LAST_SAVE_LEN >= 50:
+            _LAST_SAVE_LEN = len(pts)
             _save_course(_TRAIL, cal, partial=True)
         return _CAND_CAL or cal
     return _CAND_CAL
@@ -345,9 +396,9 @@ def overlay_data(snap) -> dict:
         "map_candidates": [] if _CAL is not None else [
             (lambda tr: tr[::max(1, len(tr) // 400)])(cleaned)
             for c in _load_courses()
-            if tuple(c["key"]) not in _REJECTED
             for cleaned in [_clean_trail(c["trail"])]
-            if len(cleaned) >= 40 and _dist_to_trail(
+            if len(cleaned) >= 30 and not _is_rejected(cleaned)
+            and _dist_to_trail(
                 frame.position_xyz.x, frame.position_xyz.z,
                 cleaned) < 40]
         if _CAL is None else [],
