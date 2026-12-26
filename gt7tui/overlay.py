@@ -199,19 +199,19 @@ _PAGES = {
     "/overlay": _page(
         """<div class="live" id="w-delta" style="position:fixed;left:56%;top:22.5%;
             font-size:24px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" id="t-FL" style="position:fixed;left:14.2%;bottom:9.5%;text-align:right;width:3%
+        <div class="live" id="t-FL" style="position:fixed;left:11.5%;bottom:9.5%
             font-size:16px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" id="t-FR" style="position:fixed;left:25.3%;bottom:9.5%;
+        <div class="live" id="t-FR" style="position:fixed;left:15.5%;bottom:9.5%;
             font-size:16px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" id="t-RL" style="position:fixed;left:14.2%;bottom:1.5%;text-align:right;width:3%
+        <div class="live" id="t-RL" style="position:fixed;left:11.5%;bottom:1.5%
             font-size:16px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" id="t-RR" style="position:fixed;left:25.3%;bottom:1.5%;
+        <div class="live" id="t-RR" style="position:fixed;left:15.5%;bottom:1.5%;
             font-size:16px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
-        <div class="live" style="position:fixed;left:31%;bottom:0.2%;
+        <div class="live" style="position:fixed;left:38.5%;bottom:0.2%;
             font-size:15px;line-height:1.4;text-shadow:0 0 5px #000,0 0 5px #000">
           <div id="fuel"></div><div id="elec"></div>
         </div>
-        <div class="live" style="position:fixed;right:8%;bottom:9%;
+        <div class="live" style="position:fixed;right:12%;bottom:9%;
             font-size:17px;text-align:right;text-shadow:0 0 5px #000,0 0 5px #000">
           G <span class="num" id="g"></span><br>
           Beta <span class="num" id="beta"></span>
