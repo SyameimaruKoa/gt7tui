@@ -40,6 +40,8 @@ _CAND_LIST = []
 _CAND_LIST_T = 0.0
 _MATCH_T = 0.0
 _CAL_T = 0.0
+_MAP_CACHE = None
+_MAP_CACHE_T = 0.0
 _CLEAN_CACHE = {}
 
 
@@ -359,6 +361,24 @@ def _map_candidates(frame):
     return out
 
 
+def _map_fields(frame):
+    # Map math at most twice a second: running it on every
+    # 100 ms poll saturated the server and froze the HUD.
+    global _MAP_CACHE, _MAP_CACHE_T
+    now = time.time()
+    if _MAP_CACHE is not None and now - _MAP_CACHE_T < 0.5:
+        return _MAP_CACHE
+    _MAP_CACHE_T = now
+    cal = _map_cal(frame)
+    _MAP_CACHE = {
+        "map_cal": cal,
+        "map_frozen": _CAL is not None,
+        "map_trail": _TRAIL[::max(1, len(_TRAIL) // 400)],
+        "map_candidates": _map_candidates(frame),
+    }
+    return _MAP_CACHE
+
+
 def overlay_data(snap) -> dict:
     frame = snap.frame
     if frame is None:
@@ -434,13 +454,7 @@ def overlay_data(snap) -> dict:
         "pos": frame.position,
         "pos_x": round(frame.position_xyz.x,1),
         "pos_z": round(frame.position_xyz.z,1),
-        "map_cal": _map_cal(frame),
-        "map_frozen": _CAL is not None,
-        "map_trail": _TRAIL[::max(1, len(_TRAIL) // 400)],
-        # Candidates are shown only while identification is
-        # ambiguous: several saved courses fit the current
-        # position and none is adopted yet. Not all saved courses.
-        "map_candidates": _map_candidates(frame),
+        **_map_fields(frame),
         "total_pos": frame.total_positions,
         "total_laps": frame.total_laps,
         "delta": None if snap.lap_delta_s is None else round(snap.lap_delta_s, 2),
