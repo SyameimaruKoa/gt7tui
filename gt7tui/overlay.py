@@ -146,7 +146,10 @@ def overlay_data(snap) -> dict:
     if frame is None:
         return {"waiting": True}
     age = time.time() - snap.last_packet_time if snap.last_packet_time else 999.0
-    menu = frame.flags_8e == 0 and frame.current_lap < 0
+    # Menu is flags 0 / lap -1 while stationary. Demo auto-drive can
+    # share flags 0 / lap -1 (time trial) while moving: that is auto.
+    menu = (frame.flags_8e == 0 and frame.current_lap < 0
+            and frame.speed_kph <= 5)
     if age > 5.0 or menu:
         return {"waiting": True, "car_id": frame.car_id}
     q = frame.rotation_pyr
