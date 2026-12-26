@@ -107,10 +107,10 @@ def overlay_data(snap) -> dict:
         "rpm": round(frame.rpm),
         "rev_warn": frame.rev_warning,
         "rev_limit": frame.rev_limiter,
-        "thr_in": frame.throttle_filtered or 0,
+        "thr_in": round((frame.throttle_filtered or 0) / 2.55),
         "thr_out": round(frame.throttle),
         "brk_in": round(frame.brake),
-        "brk_out": frame.brake_filtered or 0,
+        "brk_out": round((frame.brake_filtered or 0) / 2.55),
         "stats": {
             "full": round(snap.full_throttle_time_s / rt * 100) if rt > 1 else 0,
             "brake": round(snap.brake_time_s / rt * 100) if rt > 1 else 0,
@@ -215,7 +215,7 @@ _PAGES = {
             transform:translateX(-50%);font-size:28px;
             text-shadow:0 0 5px #000,0 0 5px #000"></div>
         <div class="panel live" style="position:fixed;left:16px;top:645px;width:340px;
-            font-size:16px;line-height:1.35;box-sizing:border-box">
+            font-size:15px;line-height:1.3;box-sizing:border-box">
           <div class="sec">TYRES</div>
           <div id="tyres" style="display:grid;grid-template-columns:1fr 1fr;gap:0 22px"></div>
           <div class="sec">FUEL</div><div id="fuel"></div>
@@ -225,7 +225,7 @@ _PAGES = {
           <div class="sec">POWERTRAIN</div><div id="pow"></div>
         </div>
         <div class="panel live" style="position:fixed;right:16px;top:685px;width:320px;
-            font-size:16px;line-height:1.35;box-sizing:border-box">
+            font-size:15px;line-height:1.3;box-sizing:border-box">
           <div class="sec">DYNAMICS</div><div id="dyn"></div>
           <div class="sec">SESSION</div><div id="stats"></div>
         </div>""",
