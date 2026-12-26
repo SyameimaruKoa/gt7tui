@@ -265,6 +265,7 @@ _PAGES = {
             transform:translateX(-50%);font-size:28px;background:rgba(10,10,12,.55);padding:2px 14px;border-radius:6px;background:rgba(10,10,12,.45);border-radius:8px;padding:2px 16px;
             text-shadow:0 0 5px #000,0 0 5px #000"></div>
         <div class="live" id="w-mapdot" style="display:none;position:fixed;left:0;top:0;width:12px;height:12px;border-radius:50%;background:#e60012;border:2px solid #fff;transform:translate(-50%,-50%);z-index:5"></div>
+        <canvas class="live" id="demo-map" width="480" height="280" style="display:none;position:fixed;left:36px;top:540px;background:rgba(10,10,12,.55);border-radius:8px"></canvas>
         <div class="live" id="demo-strip" style="display:none;position:fixed;left:16px;right:16px;top:954px;height:118px;box-sizing:border-box;background:rgba(10,10,12,.88);border-radius:8px;padding:10px 18px;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000"></div>
         <div class="panel live" id="left-panel" style="position:fixed;left:16px;top:648px;width:245px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
@@ -309,17 +310,25 @@ _PAGES = {
           `<span style="position:absolute;left:50%;top:0;bottom:0;width:2px;background:rgba(255,255,255,.55)"></span></span>`}
 
         function updateMapDot(d){
-          const md=$('w-mapdot');if(!md)return;
-          if(!d.auto||!d.map_cal||!d.map_frozen){md.style.display='none';return;}
-          const [x0,x1,z0,z1]=d.map_cal;
-          // Generic fit: trail bbox -> fixed map rect, axes
-          // scaled independently (the game map stretches the
-          // course into its rect; verified shape match).
-          const mx=100,mw=410,my=420,mh=85;
-          const px=mx+(d.pos_x-x0)/Math.max(x1-x0,1)*mw;
-          const py=my+(d.pos_z-z0)/Math.max(z1-z0,1)*mh;
-          md.style.transform=`translate(${px}px,${py}px) translate(-50%,-50%)`;
-          md.style.display='block';
+          const cv=$('demo-map');if(!cv)return;
+          const md=$('w-mapdot');if(md)md.style.display='none';
+          if(!d.auto||!d.map_trail||d.map_trail.length<5){cv.style.display='none';return;}
+          cv.style.display='block';
+          const tr=d.map_trail;
+          let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
+          for(const q of tr){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);z0=Math.min(z0,q[1]);z1=Math.max(z1,q[1]);}
+          const W=cv.width,H=cv.height,pad=24;
+          const sc=Math.min((W-pad*2)/Math.max(x1-x0,1),(H-pad*2)/Math.max(z1-z0,1));
+          const ox=W/2-(x0+x1)/2*sc, oy=H/2-(z0+z1)/2*sc;
+          const ctx=cv.getContext('2d');ctx.clearRect(0,0,W,H);
+          ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=3;ctx.lineJoin='round';
+          ctx.beginPath();
+          tr.forEach((q,i)=>{const px=ox+q[0]*sc,py=oy+q[1]*sc;i?ctx.lineTo(px,py):ctx.moveTo(px,py)});
+          if(d.map_frozen)ctx.closePath();
+          ctx.stroke();
+          const px=ox+d.pos_x*sc,py=oy+d.pos_z*sc;
+          ctx.fillStyle='#e60012';ctx.strokeStyle='#fff';ctx.lineWidth=2;
+          ctx.beginPath();ctx.arc(px,py,7,0,7);ctx.fill();ctx.stroke();
         }
         function renderDemo(d){
           updateMapDot(d);
@@ -376,7 +385,7 @@ _PAGES = {
             return;
           }
           if(d.auto){renderDemo(d);return;}
-          document.getElementById('demo-strip').style.display='none';
+          document.getElementById('demo-strip').style.display='none';document.getElementById('demo-map').style.display='none';
           document.getElementById('left-panel').style.display='block';
           document.getElementById('right-panel').style.display='block';
           $('w-delta').innerHTML=(d.auto||d.delta===null||Math.abs(d.delta)>10)?'':deltaHTML(d);$('w-delta').style.display=(!d.auto&&d.delta!==null&&Math.abs(d.delta)<=10)?'block':'none';
