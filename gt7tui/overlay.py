@@ -87,8 +87,22 @@ def _save_course(trail, cal, partial=False):
                     c["key"] = key
                     c["partial"] = partial
     if merged is None:
-        courses.append({"key": key, "cal": list(cal), "partial": partial,
-                        "trail": [list(q) for q in trail]})
+        entry = {"key": key, "cal": list(cal), "partial": partial,
+                 "trail": [list(q) for q in trail]}
+        if not partial:
+            # Variant of a known course: record only the part
+            # that differs from the base layout.
+            for c in courses:
+                if c.get("partial"):
+                    continue
+                ct = _clean_trail(c["trail"])
+                if _frac_on(trail, ct, th=25) > 0.7:
+                    entry["base"] = c["key"]
+                    entry["diff"] = [list(q) for q in trail
+                                      if _dist_to_trail(q[0], q[1],
+                                                        _sparse(ct)) > 20]
+                    break
+        courses.append(entry)
         if not partial:
             courses[:] = [c for c in courses
                           if not (c.get("partial")
