@@ -294,7 +294,7 @@ _PAGES = {
           $('elec').innerHTML=
             row('Elec',d.elec===null?'--':(d.elec>0.05?'ASSIST ':d.elec<-0.05?'REGEN ':'')+Math.abs(d.elec).toFixed(2))+
             (d.engine===null?'':row('Engine',d.engine.toFixed(2)))+
-            (d.motors.some(v=>Math.abs(v)>0.005)?row('Motors',d.motors.map(v=>(v>=0?'+':'')+v.toFixed(2)).join(' ')):'')+
+            ((window._mSeen=window._mSeen||d.motors.some(v=>Math.abs(v)>0.005))?row('Motors',`<span style="white-space:nowrap">${d.motors.map((v,i)=>Math.abs(v)>0.005?`M${i} ${v>=0?'+':''}${v.toFixed(2)}`:'').filter(Boolean).join(' ')||'--'}</span>`):'')+
             (d.is_ev?'':row('ENG',`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ON':'OFF'}</span>`));
           $('pow').innerHTML=d.is_ev?'':d.boost_kpa<=-99?
             row('OilP',`${d.oilp_bar}bar`):

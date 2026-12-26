@@ -316,11 +316,11 @@ class StateStore:
                     st.fuel_rate_l_min = 0.0
                     st._fuel_hist = []
                 st._fuel_hist.append((vel_time, frame.fuel_or_charge))
-                while st._fuel_hist and vel_time - st._fuel_hist[0][0] > 15.0:
+                while st._fuel_hist and vel_time - st._fuel_hist[0][0] > 8.0:
                     st._fuel_hist.pop(0)
                 if st._fuel_hist:
                     t0, f0 = st._fuel_hist[0]
-                    if vel_time - t0 > 5.0:
+                    if vel_time - t0 > 3.0:
                         rate = (f0 - frame.fuel_or_charge) / (vel_time - t0) * 60.0
                         st.fuel_rate_l_min = max(0.0, rate)
                 st._prev_fuel = frame.fuel_or_charge
