@@ -247,7 +247,7 @@ _PAGES = {
         const tempHist={};function tempArrow(k,t){const h=tempHist[k]||(tempHist[k]=[]);const now=Date.now();h.push([now,t]);while(h.length&&now-h[0][0]>10000)h.shift();const d=t-h[0][1];return d>=2?' <span style="color:#f84">▲</span>':d<=-2?' <span style="color:#48f">▼</span>':''}
         function tempColor(t){return t<60?'#48f':t<90?'#4c4':t<110?'#fc0':'#f44'}
         function render(d){
-          $('w-delta').innerHTML=d.delta===null?'':deltaHTML(d);
+          $('w-delta').innerHTML=d.delta===null?'':deltaHTML(d);$('w-delta').style.display=d.delta===null?'none':'block';
           $('tyres').innerHTML=['FL','FR','RL','RR'].map(k=>{
             const t=d.tyres[k];
             const tag=t.lock?' LOCK':t.spin?' SPIN':t.hot?' HOT':'';
