@@ -21,14 +21,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 _TRAIL = []
 _CAL = None
+_CAL_CAR = None
 
 
 def _map_cal(frame):
     # Trail/calibration live server-side: an OBS browser-source
     # refresh must not wipe the lap of trail the calibration
     # needs (that was why the dot never settled).
-    global _CAL
+    global _CAL, _CAL_CAR
     x, z = frame.position_xyz.x, frame.position_xyz.z
+    if _CAL_CAR != frame.car_id or (_TRAIL and math.hypot(
+            x - _TRAIL[-1][0], z - _TRAIL[-1][1]) > 500):
+        _TRAIL.clear()
+        _CAL = None
+        _CAL_CAR = frame.car_id
     if not _TRAIL or math.hypot(x - _TRAIL[-1][0], z - _TRAIL[-1][1]) > 10:
         _TRAIL.append((x, z))
     if _CAL is None and len(_TRAIL) > 40:
@@ -329,8 +335,9 @@ _PAGES = {
             return `<div style="width:104px"><span style="color:#9aa">${k}</span> <b style="color:${tempColor(t.temp)}">${t.temp}°C</b>`+
             `<div class="tbar"><i style="width:${(slip-0.7)/0.6*100}%;background:${t.lock||t.spin?'#f44':'#8cf'}"></i><span class="tick" style="left:50%"></span></div>`+
             `<span style="color:#9aa;font-size:12px">slip ${t.slip===null?'--':t.slip.toFixed(2)}${t.lock?' <b style="color:#f44">LOCK</b>':t.spin?' <b style="color:#fa0">SPIN</b>':''}</span></div>`}).join('');
-          const cden=d.charge_peak>100?d.charge_peak:100;
-          const fuelPct=d.is_ev?Math.min(100,d.fuel/cden*100):d.fuel/d.fuel_cap*100;
+          if(window._demoCar!==d.car_id){window._demoCar=d.car_id;window._eMove=false;window._eT=Date.now()}
+          if(Math.abs(d.elec||0)>0.005||Math.abs(d.engine||0)>0.005||d.motors.some(v=>Math.abs(v)>0.005))window._eMove=true;
+          const showElec=window._eMove||Date.now()-window._eT<15000;
           el.innerHTML=
             grp('SPEED',`<div style="display:flex;align-items:baseline;gap:10px"><span style="font-size:44px;font-weight:bold;line-height:1">${d.speed}</span><span style="color:#9aa">km/h</span>`+
               `<span style="font-size:34px;font-weight:bold">${d.gear<=0?'N':d.gear}</span><span style="color:#9aa">${d.rpm}rpm</span></div>`+
@@ -339,13 +346,10 @@ _PAGES = {
               `<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:12px;margin-top:7px"><span style="width:32px">BRK</span><span style="flex:1;height:10px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden"><i style="display:block;height:100%;width:${d.brk_in}%;background:#f44"></i></span><span style="width:36px;text-align:right;color:#fff">${d.brk_in}%</span></div>`+
               `<div style="display:flex;align-items:center;gap:8px;color:#9aa;font-size:12px;margin-top:7px"><span style="width:32px">STR</span>${cbarHTML(d.steer_deg,180,'#8cf')}<span style="width:36px;text-align:right;color:#fff">${d.steer_deg}°</span></div>`,260)+
             grp('TYRES',`<div style="display:flex;gap:14px">${tyres}</div>`,458)+
-            grp(d.is_ev?'CHARGE':'FUEL',`<div style="height:12px;background:rgba(255,255,255,.16);border-radius:3px;overflow:hidden"><div style="height:100%;width:${fuelPct}%;background:${fuelPct<15?'#f44':d.is_ev?'#4af':'#fc0'}"></div></div>`+
-              `<div style="margin-top:6px">${d.is_ev?d.fuel:`${d.fuel}/${d.fuel_cap}L`}${d.fuel_rate>0.05?` <span style="color:#9aa">${d.is_ev?'-':''}${d.fuel_rate}${d.is_ev?'/min':'L/min'}</span>`:''}</div>`+
-              (d.fuel_per_lap>0?`<div style="color:#9aa;font-size:13px">${d.fuel_per_lap}${d.is_ev?'':'L'}/lap ~${d.laps_left} laps</div>`:''),190)+
-            grp('ELECTRIC',`<div style="display:flex;align-items:center;gap:8px;font-size:13px"><span style="width:52px;color:#9aa">${d.elec>0.05?'ASSIST':d.elec<-0.05?'REGEN':'Elec'}</span>${cbarHTML(d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4')}<span style="width:40px;text-align:right">${Math.abs(d.elec||0).toFixed(2)}</span></div>`+
+            (showElec?grp('ELECTRIC',`<div style="display:flex;align-items:center;gap:8px;font-size:13px"><span style="width:52px;color:#9aa">${d.elec>0.05?'ASSIST':d.elec<-0.05?'REGEN':'Elec'}</span>${cbarHTML(d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4')}<span style="width:40px;text-align:right">${Math.abs(d.elec||0).toFixed(2)}</span></div>`+
               (d.engine===null?'':`<div style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:8px"><span style="width:52px;color:#9aa">Engine</span>${cbarHTML(d.engine,1.5,d.engine>=0?'#fa4':'#48f')}<span style="width:40px;text-align:right">${d.engine.toFixed(2)}</span></div>`)+
               `<div style="margin-top:8px;font-size:13px">${d.is_ev?'':`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ENG ON':'ENG OFF'}</span> `}`+
-              `<span style="color:#9aa">${d.motors.some(v=>Math.abs(v)>0.005)?d.motors.map((v,i)=>Math.abs(v)>0.005?`M${i} ${v>=0?'+':''}${v.toFixed(2)}`:'').filter(Boolean).join(' '):''}</span></div>`,280)+
+              `<span style="color:#9aa">${d.motors.some(v=>Math.abs(v)>0.005)?d.motors.map((v,i)=>Math.abs(v)>0.005?`M${i} ${v>=0?'+':''}${v.toFixed(2)}`:'').filter(Boolean).join(' '):''}</span></div>`,280):'')+
             grp('DYNAMICS',`<div style="display:flex;gap:14px;align-items:center"><div style="position:relative;width:72px;height:72px;flex:none;border:1px solid rgba(255,255,255,.25);border-radius:50%">`+
               `<div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.2)"></div><div style="position:absolute;top:50%;left:0;right:0;height:1px;background:rgba(255,255,255,.2)"></div>`+
               `<div style="position:absolute;left:25%;top:25%;width:50%;height:50%;border:1px solid rgba(255,255,255,.18);border-radius:50%"></div>`+
