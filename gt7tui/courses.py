@@ -293,6 +293,7 @@ class CourseStore:
         self.display_cal = None
         self.adopted_entry = None
         self.episode_trail = []
+        self.last_lap = None
 
     # -- storage -------------------------------------------------
 
@@ -716,6 +717,11 @@ class CourseStore:
             cal = tuple(min(d[i], cal[i]) if i % 2 == 0
                         else max(d[i], cal[i]) for i in range(6))
         self.display_cal = cal
+        lap = getattr(frame, "current_lap", None)
+        lap_changed = (lap is not None and self.last_lap is not None
+                       and lap > self.last_lap)
+        if lap is not None:
+            self.last_lap = lap
         if len(self.trail) <= 60:
             return cal
         cal = bbox(self.trail)
@@ -724,9 +730,13 @@ class CourseStore:
         head = self.trail[:max(3, len(self.trail) // 10)]
         dists = [_dist((x, z, y), q) for q in head]
         hi = min(range(len(dists)), key=lambda i: dists[i])
-        # Arc length must cover the bbox: a round course has
-        # length ~1.57*(w+h), so 1.8*(w+h) never closes it.
-        if length > 2.2 * max(w, h) and dists[hi] < 30:
+        # Closure: lap counter advancing is proof a full lap
+        # was driven. Otherwise arc length must cover the
+        # bbox (elongated courses are ~1.4*(w+h); the old
+        # 2.2*max(w,h) never closed them, learning ran for
+        # laps). Head rejoin within 30 m either way.
+        if ((lap_changed or length > 1.25 * (w + h))
+                and dists[hi] < 30):
             trimmed = self.trail[hi:]
             if _dist((x, z, y), trimmed[-1]) > 1:
                 trimmed.append((x, z, y))
