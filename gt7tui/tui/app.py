@@ -217,6 +217,10 @@ class GT7App(App):
             sub += f" rec={self.config.record_path}"
         self.sub_title = sub
         self._apply_layout_mode()
+        if self.config.overlay_port:
+            from ..overlay import start_overlay
+            start_overlay(self.store, self.config.overlay_port)
+            self.sub_title += f" overlay=:{self.config.overlay_port}"
         self._start_source()
         hz = max(1.0, float(self.config.refresh_hz))
         self.set_interval(1.0 / hz, self._tick)

@@ -1,0 +1,299 @@
+"""OBS browser-source overlays.
+
+Three layouts share one JSON feed:
+  /overlay       transparent, corner panel over the game video
+  /overlay/21-9  top/bottom letterbox bars (21:9 content in 16:9)
+  /overlay/4-3   left/right pillarbox panels (4:3 content in 16:9)
+
+Content policy matches the TUI: information the game does not show
+(or shows only roughly) is the subject. Pedal in/out, intervention
+and TCS/ASM lamps are on the game screen already, so they are not
+the subject here.
+"""
+from __future__ import annotations
+
+import json
+import math
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+def overlay_data(snap) -> dict:
+    frame = snap.frame
+    if frame is None:
+        return {"waiting": True}
+    age = time.time() - snap.last_packet_time if snap.last_packet_time else 999.0
+    menu = frame.flags_8e == 0 and frame.current_lap < 0
+    if age > 5.0 or menu:
+        return {"waiting": True, "car_id": frame.car_id}
+    q = frame.rotation_pyr
+    qw = frame.north_south
+    fwd_y = -2.0 * (q.y * q.z + q.x * qw)
+    pitch = math.degrees(math.asin(max(-1.0, min(1.0, fwd_y))))
+    roll = math.degrees(math.atan2(
+        2.0 * (q.x * q.z + q.y * qw),
+        1.0 - 2.0 * (q.x * q.x + q.z * q.z)))
+    vel = frame.velocity_xyz
+    beta = 0.0
+    if math.hypot(vel.x, vel.z) > 3.0:
+        car_h = 2.0 * math.atan2(q.y, qw) + math.pi
+        vel_h = math.atan2(vel.x, vel.z)
+        beta = math.degrees(math.atan2(
+            math.sin(vel_h - car_h), math.cos(vel_h - car_h)))
+    bank = grade = 0.0
+    if abs(frame.road_plane_y) > 0.5 and math.hypot(vel.x, vel.z) > 5:
+        heading = math.atan2(vel.x, vel.z)
+        lat_n = (frame.road_plane_x * math.cos(heading)
+                 - frame.road_plane_z * math.sin(heading))
+        lon_n = (frame.road_plane_x * math.sin(heading)
+                 + frame.road_plane_z * math.cos(heading))
+        bank = math.degrees(math.atan2(lat_n, frame.road_plane_y))
+        grade = math.degrees(math.atan2(lon_n, frame.road_plane_y))
+    rt = snap.racing_time_s
+    tyres = {}
+    for key, w in frame.tyres.items():
+        tyres[key] = {
+            "temp": round(w.temp_c),
+            "slip": None if w.slip_ratio is None else round(w.slip_ratio, 3),
+            "lock": bool(w.slip_ratio is not None and w.slip_ratio <= 0.90
+                         and frame.speed_kph > 20),
+            "spin": bool(w.slip_ratio is not None and w.slip_ratio >= 1.15
+                         and frame.speed_kph > 20),
+            "hot": bool(w.temp_c >= 110.0),
+        }
+    return {
+        "waiting": False,
+        "stale": age > 2.5,
+        "car_id": frame.car_id,
+        "speed": round(frame.speed_kph),
+        "gear": frame.gear,
+        "lap": frame.current_lap,
+        "delta": None if snap.lap_delta_s is None else round(snap.lap_delta_s, 2),
+        "elec": None if frame.energy_recovery is None else round(frame.energy_recovery, 2),
+        "engine": None if frame.is_ev else round(frame.engine_output or 0.0, 2),
+        "eng_on": bool(not frame.is_ev and (
+            (frame.engine_output or 0.0) > 0.05
+            or frame.oil_pressure_bar > 2.0)),
+        "motors": [round(v, 2) for v in (frame.motor_outputs or (0, 0, 0, 0))],
+        "tyres": tyres,
+        "g_lat": round(-snap.g_lateral, 2),
+        "g_long": round(-snap.g_longitudinal, 2),
+        "beta": round(beta, 1),
+        "pitch": round(pitch, 1),
+        "roll": round(roll, 1),
+        "bank": round(bank, 1),
+        "grade": round(grade, 1),
+        "fuel": round(frame.fuel_or_charge, 1),
+        "fuel_cap": frame.fuel_capacity,
+        "is_ev": frame.is_ev,
+        "fuel_per_lap": round(snap.fuel_per_lap, 1),
+        "fuel_rate": round(snap.fuel_rate_l_min, 1),
+        "laps_left": (round(frame.fuel_or_charge / snap.fuel_per_lap, 1)
+                      if snap.fuel_per_lap > 0 else None),
+        "interv": {
+            "tcs_pct": round(snap.tcs_time_s / rt * 100) if rt > 1 else 0,
+            "tcs_count": snap.tcs_count,
+            "asm_pct": round(snap.asm_time_s / rt * 100) if rt > 1 else 0,
+            "asm_count": snap.asm_count,
+        },
+        "stats": {
+            "full": round(snap.full_throttle_time_s / rt * 100) if rt > 1 else 0,
+            "brake": round(snap.brake_time_s / rt * 100) if rt > 1 else 0,
+            "coast": round(snap.coast_time_s / rt * 100) if rt > 1 else 0,
+            "both": round(snap.both_pedals_time_s / rt * 100) if rt > 1 else 0,
+            "dist_km": round(snap.distance_km, 1),
+            "eng_pct": round(snap.engine_on_time_s / rt * 100) if rt > 1 else 0,
+            "shift_rpm": (round(snap.shift_rpm_delta_sum / snap.shift_count)
+                          if snap.shift_count else None),
+            "shift_count": snap.shift_count,
+        },
+    }
+
+
+_CSS = """
+body{margin:0;background:transparent;color:#fff;
+ font-family:ui-monospace,Consolas,monospace;overflow:hidden}
+.panel{background:rgba(0,0,0,.55);border-radius:8px;padding:10px 14px}
+.bar{height:10px;background:#333;border-radius:3px;position:relative}
+.bar>i{position:absolute;top:0;bottom:0;border-radius:3px}
+.num{font-weight:bold}
+.lamp{display:inline-block;padding:1px 7px;border-radius:3px;background:#333;color:#888}
+.lamp.on{background:#e67e22;color:#000;font-weight:bold}
+.lock{color:#f44}.spin{color:#fa0}.hot{color:#f44}
+#waiting{position:fixed;inset:0;display:none;align-items:center;
+ justify-content:center;font-size:42px;letter-spacing:8px;
+ text-shadow:0 0 6px #000}
+"""
+
+_JS = """
+const $=id=>document.getElementById(id);
+function cbar(id,v,lim,color){
+  const el=$(id); if(!el) return;
+  const f=Math.max(-1,Math.min(1,v/lim));
+  el.style.background=color;
+  el.style.left=(f<0?50+f*50:50)+'%';
+  el.style.width=Math.abs(f)*50+'%';
+}
+async function tick(){
+  try{
+    const d=await (await fetch('/data')).json();
+    $('waiting').style.display=d.waiting?'flex':'none';
+    document.querySelectorAll('.live').forEach(e=>e.style.display=d.waiting?'none':'');
+    if(d.waiting) return;
+    render(d);
+  }catch(e){}
+}
+setInterval(tick,100); tick();
+"""
+
+_COMMON = """
+function tyresHTML(d){
+  return ['FL','FR','RL','RR'].map(k=>{
+    const t=d.tyres[k];
+    const cls=t.lock?'lock':t.spin?'spin':t.hot?'hot':'';
+    const tag=t.lock?' LOCK':t.spin?' SPIN':t.hot?' HOT':'';
+    return `<div>${k} <span class="num ${cls}">${t.temp}°C</span>`+
+      ` slip ${t.slip===null?'--':t.slip.toFixed(2)}${tag}</div>`;
+  }).join('');
+}
+function fuelHTML(d){
+  if(d.is_ev) return `Charge <span class="num">${d.fuel}</span>`;
+  let s=`Fuel <span class="num">${d.fuel}/${d.fuel_cap}L</span>`;
+  if(d.fuel_per_lap>0) s+=` ${d.fuel_per_lap}L/lap ~${d.laps_left} laps`;
+  if(d.fuel_rate>0.05) s+=` ${d.fuel_rate}L/min`;
+  return s;
+}
+function deltaHTML(d){
+  if(d.delta===null) return 'Delta --';
+  const c=d.delta<=0?'#4f4':'#f44';
+  return `Delta <span class="num" style="color:${c}">`+
+    `${d.delta>=0?'+':''}${d.delta.toFixed(2)}s</span>`;
+}
+function elecHTML(d){
+  const m=d.motors.map((v,i)=>`M${i} ${v>=0?'+':''}${v.toFixed(2)}`).join(' ');
+  return `Elec <span class="num">${d.elec===null?'--':d.elec.toFixed(2)}</span>`+
+    (d.engine===null?'':` Engine <span class="num">${d.engine.toFixed(2)}</span>`)+
+    ` <span class="lamp ${d.eng_on?'on':''}">ENG</span><br>${m}`;
+}
+function statsHTML(d){
+  const s=d.stats,i=d.interv;
+  return `Full ${s.full}% Brk ${s.brake}% Coast ${s.coast}% Both ${s.both}%`+
+    ` ${s.dist_km}km Eng ${s.eng_pct}%`+
+    (s.shift_rpm===null?'':` shift ${s.shift_rpm>=0?'+':''}${s.shift_rpm}rpm x${s.shift_count}`)+
+    `<br>Interv TCS ${i.tcs_pct}% x${i.tcs_count} ASM ${i.asm_pct}% x${i.asm_count}`;
+}
+"""
+
+
+def _page(body: str, render: str, extra_css: str = "") -> bytes:
+    html = (f"<!DOCTYPE html><html><head><meta charset='utf-8'>"
+            f"<style>{_CSS}{extra_css}</style></head><body>"
+            f"<div id='waiting'>WAITING</div>{body}"
+            f"<script>{_COMMON}{render}{_JS}</script></body></html>")
+    return html.encode()
+
+
+_PAGES = {
+    "/overlay": _page(
+        """<div class="panel live" style="position:fixed;left:16px;bottom:16px;
+            font-size:20px;line-height:1.5;text-shadow:0 0 4px #000">
+          <div id="delta"></div><div id="elec"></div>
+          <div id="tyres" style="display:grid;grid-template-columns:1fr 1fr;gap:0 18px"></div>
+          <div id="fuel"></div>
+          <div>G <span class="num" id="g"></span>
+               Beta <span class="num" id="beta"></span></div>
+        </div>""",
+        """function render(d){
+          $('delta').innerHTML=deltaHTML(d);
+          $('elec').innerHTML=elecHTML(d);
+          $('tyres').innerHTML=tyresHTML(d);
+          $('fuel').innerHTML=fuelHTML(d);
+          $('g').textContent=d.g_lat.toFixed(2)+' / '+d.g_long.toFixed(2)+'g';
+          $('beta').textContent=d.beta.toFixed(1)+'°';
+        }"""),
+    "/overlay/21-9": _page(
+        """<div class="live" style="position:fixed;left:0;right:0;top:0;
+            display:flex;gap:36px;justify-content:center;align-items:center;
+            font-size:24px;padding:14px;background:#000">
+          <div id="delta"></div><div id="fuel"></div><div id="elec"></div>
+        </div>
+        <div class="live" style="position:fixed;left:0;right:0;bottom:0;
+            display:flex;gap:36px;justify-content:center;align-items:center;
+            font-size:24px;padding:14px;background:#000">
+          <div id="tyres" style="display:flex;gap:26px"></div>
+          <div>G <span class="num" id="g"></span>
+               Beta <span class="num" id="beta"></span>
+               Bank <span class="num" id="bank"></span></div>
+          <div id="stats" style="font-size:19px"></div>
+        </div>""",
+        """function render(d){
+          $('delta').innerHTML=deltaHTML(d);
+          $('fuel').innerHTML=fuelHTML(d);
+          $('elec').innerHTML=elecHTML(d);
+          $('tyres').innerHTML=tyresHTML(d);
+          $('g').textContent=d.g_lat.toFixed(2)+' / '+d.g_long.toFixed(2)+'g';
+          $('beta').textContent=d.beta.toFixed(1)+'°';
+          $('bank').textContent=d.bank.toFixed(1)+'° / '+d.grade.toFixed(1)+'°';
+          $('stats').innerHTML=statsHTML(d);
+        }"""),
+    "/overlay/4-3": _page(
+        """<div class="live" style="position:fixed;left:0;top:0;bottom:0;width:240px;
+            background:#000;padding:18px;font-size:21px;line-height:1.7">
+          <div id="delta"></div><div id="elec"></div><div id="fuel"></div>
+          <div id="stats" style="font-size:17px"></div>
+        </div>
+        <div class="live" style="position:fixed;right:0;top:0;bottom:0;width:240px;
+            background:#000;padding:18px;font-size:21px;line-height:1.7">
+          <div id="tyres"></div>
+          <div>G lat <span class="num" id="glat"></span></div>
+          <div>G long <span class="num" id="glong"></span></div>
+          <div>Beta <span class="num" id="beta"></span></div>
+          <div>Pitch <span class="num" id="pitch"></span></div>
+          <div>Roll <span class="num" id="roll"></span></div>
+          <div>Bank <span class="num" id="bank"></span></div>
+          <div>Grade <span class="num" id="grade"></span></div>
+        </div>""",
+        """function render(d){
+          $('delta').innerHTML=deltaHTML(d);
+          $('elec').innerHTML=elecHTML(d);
+          $('fuel').innerHTML=fuelHTML(d);
+          $('stats').innerHTML=statsHTML(d);
+          $('tyres').innerHTML=tyresHTML(d);
+          $('glat').textContent=d.g_lat.toFixed(2)+'g';
+          $('glong').textContent=d.g_long.toFixed(2)+'g';
+          $('beta').textContent=d.beta.toFixed(1)+'°';
+          $('pitch').textContent=d.pitch.toFixed(1)+'°';
+          $('roll').textContent=d.roll.toFixed(1)+'°';
+          $('bank').textContent=d.bank.toFixed(1)+'°';
+          $('grade').textContent=d.grade.toFixed(1)+'°';
+        }"""),
+}
+
+
+def start_overlay(store, port: int) -> ThreadingHTTPServer:
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            if self.path == "/data":
+                body = json.dumps(overlay_data(store.snapshot())).encode()
+                ctype = "application/json"
+            elif self.path in _PAGES:
+                body = _PAGES[self.path]
+                ctype = "text/html; charset=utf-8"
+            else:
+                self.send_response(404)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server

@@ -42,6 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--timeout", type=float, default=None, help="UDP receive timeout seconds (default: 10.0)")
     parser.add_argument("--refresh-hz", type=float, default=None, help="UI refresh rate upper bound in Hz (default: 20.0)")
     parser.add_argument("--stream", action="store_true", help="Stream/always-on mode: overview only, no tab bar or footer, fixed layout")
+    parser.add_argument("--overlay", type=int, nargs="?", const=8777, default=None, metavar="PORT", help="OBS browser-source overlays on http://127.0.0.1:PORT/overlay (also /overlay/21-9, /overlay/4-3)")
     parser.add_argument("--version", action="store_true", help="Show version and exit")
     return parser
 
@@ -92,6 +93,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "replay_path": args.replay_path,
         "replay_speed": args.speed,
         "stream": True if args.stream else None,
+        "overlay_port": args.overlay,
     }
     file_cfg = load_file_config()
     cfg = build_config(file_cfg=file_cfg, cli=cli)
