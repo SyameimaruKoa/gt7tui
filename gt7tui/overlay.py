@@ -22,6 +22,8 @@ from .courses import CourseStore
 
 _COURSES = CourseStore()
 _MAP_CACHE = None
+_DISP = {"frozen": False, "since": 0.0, "trail": [],
+         "cands": [], "cand_since": 0.0, "cal": None}
 _SIG = None
 _SIG_SINCE = 0.0
 
@@ -67,9 +69,43 @@ def _map_sampler(store):
             # and the collected/adopted trail as the main line.
             if len(trail) < 15 and len(cands) == 1:
                 trail = cands[0]
+            # Display hysteresis: learning state, trail and
+            # candidates flickering between sampler ticks
+            # looks broken even when learning itself works.
+            now = time.time()
+            frozen = _COURSES.frozen
+            if frozen != _DISP["frozen"]:
+                if not _DISP["since"]:
+                    _DISP["since"] = now
+                elif now - _DISP["since"] > 1.5:
+                    _DISP["frozen"] = frozen
+                    _DISP["since"] = 0.0
+            else:
+                _DISP["since"] = 0.0
+            if (not frozen and _DISP["trail"]
+                    and len(trail) < 0.7 * len(_DISP["trail"])):
+                trail = _DISP["trail"]
+            else:
+                _DISP["trail"] = trail
+            if len(cands) != len(_DISP["cands"]):
+                if not _DISP["cand_since"]:
+                    _DISP["cand_since"] = now
+                    cands = _DISP["cands"]
+                elif now - _DISP["cand_since"] > 1.5:
+                    _DISP["cands"] = cands
+                    _DISP["cand_since"] = 0.0
+                else:
+                    cands = _DISP["cands"]
+            else:
+                _DISP["cands"] = cands
+                _DISP["cand_since"] = 0.0
+            if cal is None:
+                cal = _DISP["cal"]
+            else:
+                _DISP["cal"] = cal
             _MAP_CACHE = {
                 "map_cal": cal,
-                "map_frozen": _COURSES.frozen,
+                "map_frozen": _DISP["frozen"],
                 "map_trail": trail,
                 "map_candidates": cands,
             }
