@@ -197,16 +197,18 @@ def _page(body: str, render: str, extra_css: str = "") -> bytes:
 
 _PAGES = {
     "/overlay": _page(
-        """<div class="panel live" style="position:fixed;left:50%;top:25.5%;
-            transform:translateX(-50%);font-size:19px;line-height:1.45;
-            text-align:center;white-space:nowrap">
-          <div id="w-delta" style="font-size:24px"></div>
+        """<div class="live" id="w-delta" style="position:fixed;left:56%;top:22.5%;
+            font-size:24px;text-shadow:0 0 5px #000,0 0 5px #000"></div>
+        <div class="live" style="position:fixed;left:21%;top:1.5%;
+            font-size:18px;line-height:1.4;text-shadow:0 0 5px #000,0 0 5px #000">
           <div id="elec"></div>
-          <div id="tyres" style="display:flex;gap:18px;justify-content:center"></div>
-          <div><span id="fuel"></span>
-               G <span class="num" id="g"></span>
+          <div>G <span class="num" id="g"></span>
                Beta <span class="num" id="beta"></span></div>
-        </div>""",
+        </div>
+        <div class="live" id="tyres" style="position:fixed;left:11%;bottom:1.5%;
+            font-size:17px;line-height:1.4;text-shadow:0 0 5px #000,0 0 5px #000"></div>
+        <div class="live" id="fuel" style="position:fixed;left:30.5%;bottom:1.5%;
+            font-size:18px;text-shadow:0 0 5px #000,0 0 5px #000"></div>""",
         """function render(d){
           $('w-delta').innerHTML=deltaHTML(d);
           $('elec').innerHTML=elecHTML(d);
