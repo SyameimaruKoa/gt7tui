@@ -548,7 +548,10 @@ function cbar(id,v,lim,color){
   el.style.left=(f<0?50+f*50:50)+'%';
   el.style.width=Math.abs(f)*50+'%';
 }
+let _tickBusy=false;
 async function tick(){
+  if(_tickBusy) return;
+  _tickBusy=true;
   try{
     const d=await (await fetch('/data')).json();
     $('waiting').style.display='none';
@@ -567,7 +570,7 @@ async function tick(){
     const ce=$('connerr');
     ce.style.display='block';
     ce.innerHTML='TELEMETRY ERROR 接続不良<small>オーバーレイサーバー応答なし</small>';
-  }
+  }finally{_tickBusy=false;}
 }
 setInterval(tick,100); tick();
 """
