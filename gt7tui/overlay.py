@@ -233,6 +233,7 @@ _PAGES = {
                  border:1px solid rgba(255,255,255,.25);border-radius:50%">
               <div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.2)"></div>
               <div style="position:absolute;top:50%;left:0;right:0;height:1px;background:rgba(255,255,255,.2)"></div>
+              <div style="position:absolute;left:25%;top:25%;width:50%;height:50%;border:1px solid rgba(255,255,255,.18);border-radius:50%"></div>
               <div id="gdot" style="position:absolute;width:11px;height:11px;border-radius:50%;
                    background:#fc0;transform:translate(-50%,-50%)"></div>
             </div>
@@ -271,6 +272,7 @@ _PAGES = {
           $('dyn').innerHTML=
             row('G',`${d.g_lat.toFixed(2)} / ${d.g_long.toFixed(2)}g`)+
             row('Beta',`<span style="color:${Math.abs(d.beta)>=10?'#f44':Math.abs(d.beta)>=5?'#fc0':'#fff'}">${d.beta.toFixed(1)}°</span>`)+
+            `<div class="tbar" style="margin:1px 0 3px"><i style="position:absolute;top:0;bottom:0;left:${d.beta>=0?50:50+Math.max(-15,d.beta)/15*50}%;width:${Math.abs(Math.max(-15,Math.min(15,d.beta)))/15*50}%;background:${Math.abs(d.beta)>=10?'#f44':'#c8f'}"></i><span class="tick" style="left:50%"></span></div>`+
             row('Pitch/Roll',`${d.pitch.toFixed(1)}°/${d.roll.toFixed(1)}°`)+
             row('Bank/Grade',`${d.bank.toFixed(1)}°/${d.grade.toFixed(1)}°`)+
             row('Steer/Yaw',`${d.steer_deg}°/${d.yaw_dps}°/s`);
