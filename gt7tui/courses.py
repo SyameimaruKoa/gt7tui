@@ -288,6 +288,7 @@ class CourseStore:
         self.pending_partial = None
         self.display_cal = None
         self.adopted_entry = None
+        self.episode_trail = []
 
     # -- storage -------------------------------------------------
 
@@ -541,6 +542,9 @@ class CourseStore:
                     for q in self.trail[15::max(
                         1, len(self.trail) // 60)]):
                 continue
+            if self.rejected:
+                self.episode_trail = list(self.trail)
+            self.pending_partial = None
             return self._adopt(entry, trail)
         return None
 
@@ -577,6 +581,7 @@ class CourseStore:
             self.dev_count = 0
             self.rejected.clear()
             self.recent = []
+            self.episode_trail = []
         self.recent.append((x, z, y))
         self.recent = self.recent[-12:]
         self._maybe_write_periodic()
@@ -602,7 +607,19 @@ class CourseStore:
                     for q in self.recent:
                         if not seed or _dist(q, seed[-1]) > POINT_SPACING_M:
                             seed.append(q)
-                    self.trail = seed
+                    if self.episode_trail:
+                        # A section-matching layout was adopted
+                        # mid-episode and deviated again: resume
+                        # the whole collected path, do not start
+                        # learning over from the seed.
+                        trail = list(self.episode_trail)
+                        for q in seed:
+                            if _dist(q, trail[-1]) > POINT_SPACING_M:
+                                trail.append(q)
+                        self.trail = trail
+                    else:
+                        self.trail = seed
+                    self.episode_trail = list(self.trail)
                     self.dev_count = 0
                     self.match_t = 0.0
                 else:
@@ -616,6 +633,13 @@ class CourseStore:
                 # resurrects the previous individual course
                 # at every section change. They clear only on
                 # car change, teleport, or completion.
+                if self.episode_trail and (
+                        not self.episode_trail
+                        or _dist((x, z, y),
+                                 self.episode_trail[-1])
+                        > POINT_SPACING_M):
+                    self.episode_trail.append((x, z, y))
+                    self.pending_partial = list(self.episode_trail)
                 return self.cal
 
         # Collecting: adopt a saved complete layout if on one.
@@ -639,11 +663,14 @@ class CourseStore:
                 self.pending_partial = list(self.trail)
             self.trail = [(x, z, y)]
             self.rejected.clear()
+            self.episode_trail = []
             self.display_cal = None
             return None
         if jump > POINT_SPACING_M:
             self.trail.append((x, z, y))
             self.pending_partial = list(self.trail)
+            if self.rejected:
+                self.episode_trail = list(self.trail)
         # Display scale: keep the previous layout's bbox
         # while learning, growing it only as the new trail
         # exceeds it. Scaling to the short collected trail
@@ -672,6 +699,7 @@ class CourseStore:
             if entry is not None:
                 self.pending_partial = None
                 self.rejected.clear()
+                self.episode_trail = []
                 return self._adopt(entry, self.reconstruct(entry)
                                    if entry.get("diff") is not None
                                    else trimmed)
