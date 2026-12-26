@@ -512,7 +512,6 @@ class CourseStore:
         self.cal = bbox(self.trail)
         self.display_cal = self.cal
         self.dev_count = 0
-        self.on_layout_hits = 0
         # Rejections persist through adoption: a momentary
         # misidentification (another course whose coordinates
         # overlap) must not resurrect the layout the car just
@@ -610,14 +609,13 @@ class CourseStore:
                     return self.cal
             else:
                 self.dev_count = 0
-                # Sustained on-layout driving (5 s of sampler
-                # hits) ends the learning episode: rejections
-                # from it no longer apply. A momentary
-                # misidentification deviates again before this.
-                self.on_layout_hits = getattr(
-                    self, "on_layout_hits", 0) + 1
-                if self.on_layout_hits >= 25:
-                    self.rejected.clear()
+                # Rejections accumulate for the whole session
+                # on this course: a combined layout matches
+                # each individual course for a whole section,
+                # so clearing on sustained on-layout driving
+                # resurrects the previous individual course
+                # at every section change. They clear only on
+                # car change, teleport, or completion.
                 return self.cal
 
         # Collecting: adopt a saved complete layout if on one.

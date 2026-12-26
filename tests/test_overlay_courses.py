@@ -90,8 +90,11 @@ class CourseStoreTest(unittest.TestCase):
         self.assertTrue(self.store.frozen)
         self.assertEqual(len(self.saved()), 2)
 
-        # Back to B: adopted, not relearned.
-        self.drive(loop_points(variant=True, span=2.0))
+        # Back to B in a new session (car change clears
+        # rejections): adopted, not relearned.
+        for x, z, y in loop_points(variant=True, span=2.0):
+            self.clock.t += 0.2
+            self.store.update(frame(x, z, car=2, y=y))
         self.assertTrue(self.store.frozen)
         self.assertEqual(len(self.saved()), 2)
 
