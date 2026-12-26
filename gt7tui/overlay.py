@@ -230,7 +230,7 @@ _PAGES = {
             font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">PIT</div><div id="pit"></div>
         </div>
-        <div class="panel live" id="right-panel" style="position:fixed;right:16px;top:660px;width:300px;
+        <div class="panel live" id="right-panel" style="position:fixed;left:332px;top:648px;width:260px;
             font-size:15px;line-height:1.35;box-sizing:border-box">
           <div class="sec">DYNAMICS</div>
           <div style="display:flex;gap:14px">
