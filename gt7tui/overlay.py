@@ -358,11 +358,12 @@ def start_overlay(store, port: int) -> ThreadingHTTPServer:
             pass
 
         def do_GET(self):
-            if self.path == "/data":
+            path = self.path.split("?", 1)[0]
+            if path == "/data":
                 body = json.dumps(overlay_data(store.snapshot())).encode()
                 ctype = "application/json"
-            elif self.path in _PAGES:
-                body = _PAGES[self.path]
+            elif path in _PAGES:
+                body = _PAGES[path]
                 ctype = "text/html; charset=utf-8"
             else:
                 self.send_response(404)
