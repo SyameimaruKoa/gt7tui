@@ -36,6 +36,10 @@ _DEV_COUNT = 0
 _CAL_KEY = None
 _SIG = None
 _SIG_SINCE = 0.0
+_CAND_LIST = []
+_CAND_LIST_T = 0.0
+_MATCH_T = 0.0
+_CLEAN_CACHE = {}
 
 
 def _load_courses():
@@ -87,6 +91,17 @@ def _save_course(trail, cal, partial=False):
             json.dump(courses, f)
     except Exception:
         pass
+
+
+def _clean_cached(trail):
+    key = (id(trail), len(trail))
+    hit = _CLEAN_CACHE.get(key)
+    if hit is None:
+        hit = _clean_trail(trail)
+        if len(_CLEAN_CACHE) > 64:
+            _CLEAN_CACHE.clear()
+        _CLEAN_CACHE[key] = hit
+    return hit
 
 
 def _clean_trail(trail):
@@ -152,7 +167,7 @@ def _reject(trail):
 def _match_saved(x, z):
     for c in sorted(_load_courses(),
                     key=lambda c: -len(c["trail"])):
-        cleaned = _clean_trail(c["trail"])
+        cleaned = _clean_cached(c["trail"])
         if len(cleaned) < 30 or _is_rejected(cleaned):
             continue
         xs = [q[0] for q in cleaned]; zs = [q[1] for q in cleaned]
@@ -218,13 +233,16 @@ def _map_cal(frame):
             _DEV_COUNT = 0
             _DEV_PTS.clear()
             return _CAL
-    if _CAL is None and _CAND is None:
+    global _MATCH_T
+    if _CAL is None and _CAND is None and time.time() - _MATCH_T > 2.0:
         # Retry: the first frame may miss the saved trail (line /
         # poll spacing), and then adoption would never happen.
+        # Throttled: matching every 100 ms poll stalls /data.
+        _MATCH_T = time.time()
         _CAND = _match_saved(x, z)
         _CAND_HITS = [(x, z)] if _CAND else []
     if _CAND is not None:
-        cleaned = _clean_trail(_CAND["trail"])
+        cleaned = _clean_cached(_CAND["trail"])
         xs = [q[0] for q in cleaned]; zs = [q[1] for q in cleaned]
         _CAND_CAL = (min(xs), max(xs), min(zs), max(zs))
         # Unknown-course guard: a saved map is adopted only after
@@ -312,6 +330,28 @@ def _map_cal(frame):
     return _CAND_CAL
 
 
+def _map_candidates(frame):
+    # Ambiguous identification only; throttled, this runs on the
+    # 100 ms /data poll and the trail math is not cheap.
+    global _CAND_LIST, _CAND_LIST_T
+    if _CAL is not None:
+        return []
+    now = time.time()
+    if now - _CAND_LIST_T < 2.0:
+        return _CAND_LIST
+    _CAND_LIST_T = now
+    x, z = frame.position_xyz.x, frame.position_xyz.z
+    out = []
+    for c in _load_courses():
+        cleaned = _clean_cached(c["trail"])
+        if len(cleaned) < 30 or _is_rejected(cleaned):
+            continue
+        if _dist_to_trail(x, z, cleaned) < 40:
+            out.append(cleaned[::max(1, len(cleaned) // 400)])
+    _CAND_LIST = out
+    return out
+
+
 def overlay_data(snap) -> dict:
     frame = snap.frame
     if frame is None:
@@ -393,15 +433,7 @@ def overlay_data(snap) -> dict:
         # Candidates are shown only while identification is
         # ambiguous: several saved courses fit the current
         # position and none is adopted yet. Not all saved courses.
-        "map_candidates": [] if _CAL is not None else [
-            (lambda tr: tr[::max(1, len(tr) // 400)])(cleaned)
-            for c in _load_courses()
-            for cleaned in [_clean_trail(c["trail"])]
-            if len(cleaned) >= 30 and not _is_rejected(cleaned)
-            and _dist_to_trail(
-                frame.position_xyz.x, frame.position_xyz.z,
-                cleaned) < 40]
-        if _CAL is None else [],
+        "map_candidates": _map_candidates(frame),
         "total_pos": frame.total_positions,
         "total_laps": frame.total_laps,
         "delta": None if snap.lap_delta_s is None else round(snap.lap_delta_s, 2),
@@ -624,7 +656,7 @@ _PAGES = {
         function updateMapDot(d){
           const cv=$('demo-map');if(!cv)return;
           const md=$('w-mapdot');if(md)md.style.display='none';
-          if(!d.auto||!d.map_trail||d.map_trail.length<5){cv.style.display='none';return;}
+          if(!d.auto||!d.map_trail||d.map_trail.length<30){cv.style.display='none';return;}
           cv.style.display='block';
           const tr=d.map_trail.filter(q=>q);
           let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
