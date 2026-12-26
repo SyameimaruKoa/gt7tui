@@ -315,11 +315,11 @@ _PAGES = {
           // settings centre-bottom. Panels go in the large free
           // centre area, unrelated to race positions.
           const lp=document.getElementById('left-panel'),rp=document.getElementById('right-panel');
-          if(d.auto){lp.style.left='40px';lp.style.top='560px';lp.style.width='300px';lp.style.fontSize='14px';
-            rp.style.left='1040px';rp.style.top='560px';rp.style.width='300px';rp.style.fontSize='14px';}
-          else{lp.style.left='16px';lp.style.top='648px';lp.style.width='245px';lp.style.fontSize='15px';
+          if(d.auto){lp.style.left='40px';lp.style.top='952px';lp.style.width='300px';lp.style.fontSize='14px';lp.style.transform='scale(0.38)';lp.style.transformOrigin='top left';
+            rp.style.left='180px';rp.style.top='952px';rp.style.width='300px';rp.style.fontSize='14px';rp.style.transform='scale(0.38)';rp.style.transformOrigin='top left';}
+          else{lp.style.transform='none';rp.style.transform='none';lp.style.left='16px';lp.style.top='648px';lp.style.width='245px';lp.style.fontSize='15px';
             rp.style.left='277px';rp.style.top='648px';rp.style.width='245px';rp.style.fontSize='15px';}
-          const wa=$('w-auto');if(wa){wa.style.display=d.auto?'block':'none';wa.style.left='700px';wa.style.top='120px';wa.style.width='560px';wa.style.transform='translateX(-50%) scale(0.8)';wa.style.boxSizing='border-box';
+          const wa=$('w-auto');if(wa){wa.style.display=d.auto?'block':'none';wa.style.left='1100px';wa.style.top='958px';wa.style.width='560px';wa.style.transform='translateX(-50%) scale(0.85)';wa.style.boxSizing='border-box';
             if(d.auto){const rf=d.rev_limit>0?Math.min(100,d.rpm/d.rev_limit*100):0;
               wa.innerHTML=`<span style="font-size:34px;font-weight:bold">${d.speed}</span>km/h`+
               ` <span style="font-size:34px;font-weight:bold">${d.gear<=0?'N':d.gear}</span>`+
