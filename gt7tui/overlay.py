@@ -417,7 +417,7 @@ _PAGES = {
             transform:translateX(-50%);font-size:28px;background:rgba(10,10,12,.55);padding:2px 14px;border-radius:6px;background:rgba(10,10,12,.45);border-radius:8px;padding:2px 16px;
             text-shadow:0 0 5px #000,0 0 5px #000"></div>
         <div class="live" id="w-mapdot" style="display:none;position:fixed;left:0;top:0;width:12px;height:12px;border-radius:50%;background:#e60012;border:2px solid #fff;transform:translate(-50%,-50%);z-index:5"></div>
-        <canvas class="live" id="demo-map" width="400" height="520" style="display:none;position:fixed;left:36px;top:120px;background:rgba(10,10,12,.55);border-radius:12px"></canvas>
+        <canvas class="live" id="demo-map" width="400" height="520" style="display:none;position:fixed;left:36px;top:120px;background:rgba(10,10,12,.85);border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.6)"></canvas>
         <div class="live" id="demo-extra" style="display:none;position:fixed;left:36px;top:656px;width:880px;box-sizing:border-box;background:rgba(10,10,12,.82);border-radius:8px;padding:12px 18px;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000"></div>
         <div class="live" id="demo-strip" style="display:none;position:fixed;left:16px;right:16px;top:950px;height:122px;box-sizing:border-box;background:rgba(10,10,12,.88);border-radius:8px;padding:6px 18px;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000"></div>
         <div class="panel live" id="left-panel" style="position:fixed;left:16px;top:648px;width:245px;
