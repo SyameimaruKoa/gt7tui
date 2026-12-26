@@ -705,6 +705,7 @@ _PAGES = {
             else ctx.lineTo(px,py);
             prev=[px,py];
           }
+          if(d.map_frozen)ctx.closePath();
           ctx.stroke();
           ctx.shadowBlur=0;
           const px=ox+d.pos_x*sc,py=oy+d.pos_z*sc;
