@@ -667,12 +667,16 @@ class CourseStore:
                             > POINT_SPACING_M):
                         self.repair_points.append((x, z, y))
                     if _dist((x, z, y), self.trail[i + 1]) < 25:
-                        rp = self.repair_points
-                        if max((_dist(a, b) for a, b
-                                in zip(rp, rp[1:])), default=0) > 300:
-                            self.repair_gap = None
-                            self.repair_points = []
-                            return self.cal
+                        # Partial repair: keep the coherent
+                        # runs, drop points across a telemetry
+                        # jump, and splice what fits. The gap
+                        # shrinks even if it does not vanish.
+                        rp = []
+                        for q in self.repair_points:
+                            if rp and _dist(q, rp[-1]) > 300:
+                                continue
+                            rp.append(q)
+                        self.repair_points = rp
                         merged = (self.trail[:i + 1]
                                   + self.repair_points
                                   + self.trail[i + 1:])
