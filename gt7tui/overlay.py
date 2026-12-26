@@ -59,7 +59,25 @@ def _map_sampler(store):
             # driving is never saved as course data.
             if not _is_auto(frame):
                 continue
+            _before = (len(_COURSES.trail), _COURSES.frozen,
+                       len(_COURSES.episode_trail),
+                       len(_COURSES.rejected))
             cal = _COURSES.update(frame)
+            _after = (len(_COURSES.trail), _COURSES.frozen,
+                      len(_COURSES.episode_trail),
+                      len(_COURSES.rejected))
+            if _before[0] - _after[0] > 50 or _before[1] != _after[1]:
+                with open("gt7tui_debug.log", "a",
+                          encoding="utf-8") as _f:
+                    _f.write(
+                        f"{time.strftime('%H:%M:%S')} "
+                        f"trail {_before[0]}->{_after[0]} "
+                        f"frozen {_before[1]}->{_after[1]} "
+                        f"episode {_before[2]}->{_after[2]} "
+                        f"rejected {_before[3]}->{_after[3]} "
+                        f"lap={frame.current_lap} "
+                        f"pos={frame.position_xyz.x:.0f},"
+                        f"{frame.position_xyz.z:.0f}\n")
             cands = _COURSES.candidates(frame.position_xyz.x,
                                         frame.position_xyz.z,
                                         frame.position_xyz.y)
