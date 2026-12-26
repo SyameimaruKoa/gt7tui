@@ -133,10 +133,25 @@ def _map_cal(frame):
         _TRAIL.append((x, z))
     else:
         jump = math.hypot(x - pts[-1][0], z - pts[-1][1])
-        if jump > 80:
-            # Teleport / demo restart / adopted partial trail ends
-            # elsewhere: break the segment instead of drawing a
-            # straight chord across the map.
+        near_i = min(range(len(_TRAIL)),
+                     key=lambda i: 1e18 if not _TRAIL[i] else
+                     math.hypot(x - _TRAIL[i][0], z - _TRAIL[i][1]))
+        near_d = math.hypot(x - _TRAIL[near_i][0], z - _TRAIL[near_i][1])
+        if len(pts) > 200 and near_d < 12:
+            pass  # already covered: no duplicate lap over the trail
+        elif jump > 80 and near_d <= 300:
+            # Merging a partial trail: the car resumes mid-arc, so
+            # insert in lap order at the nearest point instead of
+            # appending at the end (that drew chords / disorder).
+            if near_i == 0:
+                _TRAIL.insert(0, (x, z))
+            elif near_i == len(_TRAIL) - 1:
+                _TRAIL.append((x, z))
+            else:
+                _TRAIL.insert(near_i + 1, (x, z))
+        elif jump > 80:
+            # Teleport to somewhere unrelated: break the segment
+            # instead of drawing a straight chord across the map.
             _TRAIL.append(None)
             _TRAIL.append((x, z))
         elif jump > 10:
