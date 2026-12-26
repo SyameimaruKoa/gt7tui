@@ -608,7 +608,12 @@ class CourseStore:
         # Sampler stalls (heavy trail math, GC) stretch dt;
         # at 300 km/h a 0.8 s stall is a 67 m step, which is
         # driving, not a menu transition.
-        jump_limit = max(60.0, 120.0 * dt + 30.0)
+        # Telemetry interruptions freeze the position, then
+        # it jumps by the distance driven meanwhile (seen
+        # repeatedly, ~30 s apart, on the long course).
+        # That is a recording gap, not a menu transition:
+        # only jumps no interruption explains reset state.
+        jump_limit = max(300.0, 120.0 * dt + 30.0)
         if (len(self.recent) >= 2
                 and _dist(self.recent[-1], self.recent[-2])
                 > jump_limit):
