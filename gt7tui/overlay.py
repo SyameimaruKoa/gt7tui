@@ -282,9 +282,9 @@ _PAGES = {
             `<div style="width:${st.full}%;background:#4c4"></div>`+
             `<div style="width:${st.brake}%;background:#f44"></div>`+
             `<div style="width:${st.coast}%;background:#888"></div>`+
-            `<div style="width:${st.both}%;background:#fc0"></div>`;
+            `<div style="width:${Math.max(0,100-st.full-st.brake-st.coast+st.both)}%;background:#557"></div>`;
           $('stats').innerHTML=
-            row('<span style="color:#4c4">Full</span>/<span style="color:#f44">Brake</span>/<span style="color:#aaa">Coast</span>',`${st.full}%/${st.brake}%/${st.coast}%`)+
+            row('<span style="color:#4c4">Full</span>/<span style="color:#f44">Brake</span>/<span style="color:#aaa">Coast</span>/<span style="color:#88a">Part</span>',`${st.full}/${st.brake}/${st.coast}/${Math.max(0,100-st.full-st.brake-st.coast+st.both)}%`)+
             row('Distance / Eng',`${st.dist_km}km / ${st.eng_pct}%`)+
             (st.shift_count?row('Shift',`${st.shift_rpm}rpm x${st.shift_count}`):'')+
             row('Peak G',`${d.peak_g[0]} / ${d.peak_g[1]}g`)+
