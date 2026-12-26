@@ -463,12 +463,14 @@ _PAGES = {
           const ctx=cv.getContext('2d');ctx.clearRect(0,0,W,H);
           ctx.lineJoin='round';ctx.lineCap='round';
           const path=(tr,close)=>{
-            ctx.beginPath();let prev=null;
-            for(const q of tr){if(!q){prev=null;continue;}
+            ctx.beginPath();let prev=null,prevQ=null;
+            for(const q of tr){if(!q){prev=null;prevQ=null;continue;}
               const p=proj(q);
-              if(!prev||Math.hypot(p[0]-prev[0],p[1]-prev[1])>90)ctx.moveTo(p[0],p[1]);
+              const gap=prevQ?Math.hypot(q[0]-prevQ[0],
+                q[1]-prevQ[1],q[2]-prevQ[2]):0;
+              if(!prev||gap>35)ctx.moveTo(p[0],p[1]);
               else ctx.lineTo(p[0],p[1]);
-              prev=p;}
+              prev=p;prevQ=q;}
             if(close)ctx.closePath();
           };
           // Ground shadow of the main trail.
@@ -488,13 +490,14 @@ _PAGES = {
             if(!a||!b)continue;
             if(i===tr.length-1&&!d.map_frozen)break;
             const pa=proj(a),pb=proj(b);
-            if(Math.hypot(pa[0]-pb[0],pa[1]-pb[1])>90)continue;
+            const gap=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+            ctx.setLineDash(gap>35?[4,6]:[]);
             const t=y1>y0?((a[2]-y0)/(y1-y0)):0;
             ctx.strokeStyle=`hsl(${215-185*t},95%,66%)`;
             ctx.beginPath();ctx.moveTo(pa[0],pa[1]);
             ctx.lineTo(pb[0],pb[1]);ctx.stroke();
           }
-          ctx.shadowBlur=0;
+          ctx.setLineDash([]);ctx.shadowBlur=0;
           const p=proj([d.pos_x,d.pos_z,d.pos_y||y0]);
           ctx.fillStyle='#e60012';ctx.strokeStyle='#fff';ctx.lineWidth=2;
           ctx.beginPath();ctx.arc(p[0],p[1],8,0,7);ctx.fill();ctx.stroke();
