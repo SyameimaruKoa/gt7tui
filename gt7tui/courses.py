@@ -116,7 +116,9 @@ def same_trail(a, b):
     ba, bb = bbox(a), bbox(b)
     if any(abs(x - y) > 200 for x, y in zip(ba, bb)):
         return False
-    return frac_on(a, b, th=12) > 0.99 or frac_on(b, a, th=12) > 0.99
+    # Both directions: a shortcut layout's points can all
+    # lie on the base while the base extends far beyond it.
+    return frac_on(a, b, th=12) > 0.99 and frac_on(b, a, th=12) > 0.99
 
 
 def close_loop(pts):

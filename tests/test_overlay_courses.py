@@ -248,7 +248,9 @@ class ShortcutVariantTest(unittest.TestCase):
             base = loop_points(span=2 * math.pi)
             arc = [q for q in base
                    if 0.7 <= math.atan2(q[1], q[0]) % (2 * math.pi) <= 3.8]
-            variant = arc + [arc[0]]
+            chord = [tuple(arc[-1][k] + (arc[0][k] - arc[-1][k]) * i / 20
+                           for k in range(3)) for i in range(1, 21)]
+            variant = arc + chord
             store.save_complete(base)
             store.save_complete(variant)
             with open(path, encoding="utf-8") as f:
