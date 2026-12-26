@@ -80,6 +80,7 @@ class RuntimeState:
     in_pit: bool = False
     _stopped_since: float = 0.0
     _pit_fuel_start: float = -1.0
+    _lap_had_pit: bool = False
 
 
 class StateStore:
@@ -162,7 +163,8 @@ class StateStore:
                 if st.fuel_lap_start < 0 or frame.current_lap != st.current_lap_seen:
                     if st.fuel_lap_start > 0:
                         used = st.fuel_lap_start - frame.fuel_or_charge
-                        if 0.5 < used < 0.25 * max(frame.fuel_capacity, 1.0):
+                        if (0.5 < used < 0.25 * max(frame.fuel_capacity, 1.0)
+                                and not st._lap_had_pit):
                             # Median over completed laps: partial laps
                             # (pit, session edges) would skew a single
                             # reading (seen 1.1-21.9 in one capture).
@@ -171,6 +173,7 @@ class StateStore:
                             hist = sorted(st.fuel_lap_history)
                             st.fuel_per_lap = hist[len(hist) // 2]
                     st.fuel_lap_start = frame.fuel_or_charge
+                    st._lap_had_pit = st.in_pit
             # Pit detection: stopped for >3s after having raced, or
             # fuel rising while stopped. Start grid: lap<=1 and no
             # racing time yet, so not pit.
@@ -181,6 +184,7 @@ class StateStore:
                 fuel_rising = frame.fuel_or_charge > st._pit_fuel_start + 0.5
                 if mono - st._stopped_since > 3.0 or fuel_rising:
                     st.in_pit = True
+                    st._lap_had_pit = True
             elif frame.speed_kph > 20.0:
                 st.in_pit = False
                 st._stopped_since = 0.0
