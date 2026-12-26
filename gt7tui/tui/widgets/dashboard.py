@@ -845,9 +845,8 @@ class DynamicsBlock(Static):
         qw = frame.north_south
         fwd_y = -2.0 * (q.y * q.z + q.x * qw)
         pitch_deg = math.degrees(math.asin(max(-1.0, min(1.0, fwd_y))))
-        up_x = 2.0 * (q.x * q.z + q.y * qw)
-        up_y = 1.0 - 2.0 * (q.x * q.x + q.z * q.z)
-        roll_deg = math.degrees(math.atan2(up_x, up_y))
+        roll_deg = math.degrees(math.asin(max(-1.0, min(
+            1.0, 2.0 * (q.x * qw - q.y * q.z)))))
         vel0 = frame.velocity_xyz
         if math.hypot(vel0.x, vel0.z) > 3.0:
             car_h = 2.0 * math.atan2(q.y, qw) + math.pi

@@ -31,9 +31,7 @@ def overlay_data(snap) -> dict:
     qw = frame.north_south
     fwd_y = -2.0 * (q.y * q.z + q.x * qw)
     pitch = math.degrees(math.asin(max(-1.0, min(1.0, fwd_y))))
-    roll = math.degrees(math.atan2(
-        2.0 * (q.x * q.z - q.y * qw),
-        1.0 - 2.0 * (q.x * q.x + q.z * q.z)))
+    roll = math.degrees(math.asin(max(-1.0, min(1.0, 2.0 * (q.x * qw - q.y * q.z)))))
     vel = frame.velocity_xyz
     beta = 0.0
     if math.hypot(vel.x, vel.z) > 3.0:
