@@ -620,7 +620,7 @@ async function tick(){
     ce.innerHTML='TELEMETRY ERROR 接続不良<small>オーバーレイサーバー応答なし</small>';
   }finally{_tickBusy=false;}
 }
-setInterval(tick,250); tick();
+setInterval(tick,50); tick();
 """
 
 _COMMON = """
