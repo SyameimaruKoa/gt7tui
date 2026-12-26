@@ -342,7 +342,7 @@ class CourseStore:
         if hit is not None:
             return hit
         if entry.get("trail"):
-            trail = clean_trail(entry["trail"])
+            trail = [tuple(q) for q in entry["trail"]]
         elif entry.get("base") is not None and entry.get("diff") is not None:
             base = self._find_base(entry["base"])
             if base is None:
