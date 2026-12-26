@@ -106,6 +106,7 @@ def overlay_data(snap) -> dict:
         "pos_x": round(frame.position_xyz.x,1),
         "pos_z": round(frame.position_xyz.z,1),
         "map_cal": _map_cal(frame),
+        "map_frozen": _CAL is not None,
         "total_pos": frame.total_positions,
         "total_laps": frame.total_laps,
         "delta": None if snap.lap_delta_s is None else round(snap.lap_delta_s, 2),
@@ -308,7 +309,7 @@ _PAGES = {
 
         function updateMapDot(d){
           const md=$('w-mapdot');if(!md)return;
-          if(!d.auto||!d.map_cal){md.style.display='none';return;}
+          if(!d.auto||!d.map_cal||!d.map_frozen){md.style.display='none';return;}
           const [x0,x1,z0,z1]=d.map_cal;
           const mx=100,mw=410,my=412,mh=88;
           const sc=Math.min(mw/Math.max(x1-x0,1),mh/Math.max(z1-z0,1));
