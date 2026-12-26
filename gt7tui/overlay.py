@@ -298,7 +298,7 @@ _PAGES = {
           cbar('elec-bar',d.elec||0,1,(d.elec||0)>=0?'#4af':'#4f4');
           $('elec').innerHTML=
             (showElec?row('Elec',d.elec===null?'--':(d.elec>0.05?'ASSIST ':d.elec<-0.05?'REGEN ':'')+Math.abs(d.elec).toFixed(2)):'')+
-            (d.engine===null?'':row('Engine',d.engine.toFixed(2)))+
+            (d.engine===null?'':`<div class="row"><span class="k">Engine</span><span style="flex:1;margin:0 8px;position:relative;height:9px;background:rgba(255,255,255,.14);border-radius:2px;overflow:hidden"><i style="position:absolute;top:0;bottom:0;left:${d.engine>=0?50:50+Math.max(-1.5,d.engine)/1.5*50}%;width:${Math.abs(Math.max(-1.5,Math.min(1.5,d.engine)))/1.5*50}%;background:${d.engine>=0?'#fa4':'#48f'}"></i><span style="position:absolute;left:50%;top:0;bottom:0;width:2px;background:rgba(255,255,255,.55)"></span></span><span class="v">${d.engine.toFixed(2)}</span></div>`)+
             ((window._mSeen=window._mSeen||d.motors.some(v=>Math.abs(v)>0.005))?row('Motors',`<span style="white-space:nowrap">${d.motors.map((v,i)=>Math.abs(v)>0.005?`M${i} ${v>=0?'+':''}${v.toFixed(2)}`:'').filter(Boolean).join(' ')||'--'}</span>`):'')+
             (d.is_ev?'':row('ENG',`<span class="lamp ${d.eng_on?'on':''}">${d.eng_on?'ON':'OFF'}</span>`));
           $('pow').innerHTML=d.is_ev?'':d.boost_kpa<=-99?
