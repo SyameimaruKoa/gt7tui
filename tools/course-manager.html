@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>gt7tui コース記録データ管理</title>
+<style>
+body{font-family:sans-serif;margin:0;background:#111;color:#eee}
+header{padding:10px 14px;background:#1c1c22;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,input,select{background:#2a2a33;color:#eee;border:1px solid #555;border-radius:6px;padding:6px 10px}
+button{cursor:pointer} button:hover{background:#3a3a46}
+main{display:flex;height:calc(100vh - 54px)}
+#list{width:46%;overflow:auto;padding:8px}
+#side{flex:1;display:flex;flex-direction:column;padding:8px;gap:8px}
+canvas{flex:1;width:100%;background:rgba(20,20,26,.9);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{border-bottom:1px solid #333;padding:5px 6px;text-align:left}
+tr.sel{background:#2c3e63} tr{cursor:pointer}
+.tag{border:1px solid #777;border-radius:4px;padding:0 4px;font-size:11px}
+.warn{color:#ffb84d}
+</style>
+</head>
+<body>
+<header>
+<label>コース <input type="file" id="openCourses" accept=".json"></label>
+<label>ゴミ箱 <input type="file" id="openTrash" accept=".json"></label>
+<input id="search" placeholder="名前検索">
+<select id="filter">
+<option value="">全部</option><option value="complete">完成</option>
+<option value="partial">部分</option><option value="base">基礎</option>
+<option value="diff">差分</option><option value="unnamed">未命名</option>
+<option value="gaps">欠落あり</option><option value="trash">ゴミ箱</option>
+</select>
+<select id="sort">
+<option value="name">名前順</option><option value="length">全長順</option>
+<option value="points">点数順</option><option value="gaps">欠落順</option>
+</select>
+<button id="save">保存（2ファイル）</button>
+<span id="status"></span>
+</header>
+<main>
+<div id="list"><table><thead><tr>
+<th></th><th>名前</th><th>種別</th><th>外接</th><th>全長</th><th>高低</th><th>点</th><th>欠落</th>
+</tr></thead><tbody id="rows"></tbody></table></div>
+<div id="side">
+<canvas id="map" width="900" height="700"></canvas>
+<div>
+<input id="name" placeholder="名前" size="32">
+<button id="rename">名前を付ける</button>
+<button id="trashBtn">ゴミ箱へ</button>
+<button id="restoreBtn">復元</button>
+<button id="purgeBtn">完全削除</button>
+<span id="detail"></span>
+</div>
+</div>
+</main>
+<script>
+"use strict";
+let courses=[], trash=[], selected=new Set(), current=null, dirty=false;
+const $=id=>document.getElementById(id);
+const keyStr=k=>(k||[]).join(",");
+function findBase(e,list){return list.find(c=>c.trail&&keyStr(c.key)===keyStr(e.base));}
+function reconstruct(e,list){
+  if(e.trail) return e.trail;
+  const base=findBase(e,list||courses.concat(trash));
+  if(!base) return [];
+  const bt=base.trail, r=e.base_rot||0;
+  let out=bt.slice(r).concat(bt.slice(0,r));
+  const segs=[...(e.diff||[])].sort((a,b)=>b.start-a.start);
+  for(const s of segs) out=out.slice(0,s.start).concat(s.trail,out.slice(s.end));
+  return out;
+}
+function dist(a,b){return Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);}
+function stats(e){
+  const t=reconstruct(e); let len=0,gaps=0,maxgap=0;
+  for(let i=1;i<t.length;i++){const d=dist(t[i-1],t[i]); if(d<=300)len+=d;
+    if(d>35){gaps++;maxgap=Math.max(maxgap,d);}}
+  return {t,len:Math.round(len),gaps,maxgap:Math.round(maxgap)};
+}
+function viewList(){
+  let list=$("filter").value==="trash"?trash:courses;
+  const q=$("search").value, f=$("filter").value;
+  list=list.filter(e=>{
+    if(q&&!(e.name||"").includes(q))return false;
+    if(f==="complete"&&e.partial)return false;
+    if(f==="partial"&&!e.partial)return false;
+    if(f==="base"&&!e.trail)return false;
+    if(f==="diff"&&e.trail)return false;
+    if(f==="unnamed"&&e.name)return false;
+    if(f==="gaps"&&!stats(e).gaps)return false;
+    return true;});
+  const s=$("sort").value;
+  list.sort((a,b)=> s==="name"?(a.name||"").localeCompare(b.name||"")
+    : s==="length"?(b.key[2]-a.key[2])
+    : s==="points"?(stats(b).t.length-stats(a).t.length)
+    : stats(b).gaps-stats(a).gaps);
+  return list;
+}
+function render(){
+  const rows=$("rows"); rows.innerHTML="";
+  for(const e of viewList()){
+    const st=stats(e), tr=document.createElement("tr");
+    if(e===current)tr.className="sel";
+    tr.innerHTML=`<td><input type="checkbox" ${selected.has(e)?"checked":""}></td>
+<td>${e.name||"未命名"}</td>
+<td><span class="tag">${e.partial?"部分":"完成"}</span>
+<span class="tag">${e.trail?"基礎":"差分"}</span></td>
+<td>${e.key[0]}×${e.key[1]}</td><td>${e.key[2]}m</td><td>${e.key[3]}m</td>
+<td>${st.t.length}</td>
+<td class="${st.gaps?"warn":""}">${st.gaps?st.gaps+"件 最大"+st.maxgap+"m":"-"}</td>`;
+    tr.onclick=ev=>{ if(ev.target.type==="checkbox"){
+        ev.target.checked?selected.add(e):selected.delete(e);
+      } else { current=e; $("name").value=e.name||""; }
+      render(); };
+    rows.appendChild(tr);
+  }
+  $("status").textContent=
+    `コース${courses.length}件 ゴミ箱${trash.length}件${dirty?" 未保存":""}`;
+  draw();
+}
+function draw(){
+  const cv=$("map"),ctx=cv.getContext("2d");
+  ctx.clearRect(0,0,cv.width,cv.height);
+  const targets=[...selected];
+  if(current&&!targets.includes(current))targets.push(current);
+  const trails=targets.map(e=>({e,t:reconstruct(e)})).filter(x=>x.t.length>1);
+  if(!trails.length)return;
+  let pts=trails.flatMap(x=>x.t);
+  const y0=Math.min(...pts.map(p=>p[2])),y1=Math.max(...pts.map(p=>p[2]));
+  const A=-0.62,ca=Math.cos(A),sa=Math.sin(A);
+  const proj=p=>{const x=p[0]*ca-p[1]*sa,z=(p[0]*sa+p[1]*ca)*0.55;
+    return [x,z-(p[2]-y0)*1.6];};
+  let pp=pts.map(proj);
+  const xs=pp.map(p=>p[0]),zs=pp.map(p=>p[1]);
+  const sc=Math.min((cv.width-40)/(Math.max(...xs)-Math.min(...xs)||1),
+                    (cv.height-40)/(Math.max(...zs)-Math.min(...zs)||1));
+  const ox=20-Math.min(...xs)*sc,oy=20-Math.min(...zs)*sc;
+  const P=p=>{const q=proj(p);return [q[0]*sc+ox,q[1]*sc+oy];};
+  for(const {e,t} of trails){
+    for(let i=1;i<=t.length;i++){
+      const a=t[i-1],b=t[i%t.length],d=dist(a,b);
+      const pa=P(a),pb=P(b);
+      ctx.strokeStyle="rgba(0,0,0,.5)";ctx.lineWidth=4;ctx.setLineDash([]);
+      ctx.beginPath();ctx.moveTo(pa[0],pa[1]+7);ctx.lineTo(pb[0],pb[1]+7);ctx.stroke();
+      const tt=y1>y0?(a[2]-y0)/(y1-y0):0;
+      ctx.strokeStyle=`hsl(${215-185*tt},95%,66%)`;ctx.lineWidth=3;
+      ctx.setLineDash(d>35?[4,6]:[]);
+      ctx.beginPath();ctx.moveTo(pa[0],pa[1]);ctx.lineTo(pb[0],pb[1]);ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]);
+  if(current){const st=stats(current);
+    $("detail").textContent=
+      `${current.name||"未命名"} key=[${current.key}] 点${st.t.length} 欠落${st.gaps}件`;}
+}
+async function load(input,setter){
+  const f=input.files[0]; if(!f)return;
+  const data=JSON.parse(await f.text());
+  if(!Array.isArray(data))throw new Error("配列ではない");
+  setter(data); dirty=false; render();
+}
+$("openCourses").onchange=e=>load(e.target,d=>courses=d).catch(alert);
+$("openTrash").onchange=e=>load(e.target,d=>trash=d).catch(alert);
+for(const id of ["search","filter","sort"])$(id).oninput=render;
+$("rename").onclick=()=>{ if(!current)return;
+  const v=$("name").value.trim();
+  if(v)current.name=v; else delete current.name;
+  dirty=true; render(); };
+$("trashBtn").onclick=()=>{
+  if(!current||!courses.includes(current))return;
+  const deps=courses.filter(c=>!c.trail&&keyStr(c.base)===keyStr(current.key));
+  let move=[current];
+  if(deps.length){
+    if(!confirm(`差分${deps.length}件がこの基礎を参照しておる。一緒にゴミ箱へ入れるか？`))return;
+    move=move.concat(deps);
+  }
+  for(const e of move){e.deleted_at=new Date().toISOString();
+    courses.splice(courses.indexOf(e),1); trash.push(e); selected.delete(e);}
+  current=null; dirty=true; render(); };
+$("restoreBtn").onclick=()=>{
+  if(!current||!trash.includes(current))return;
+  delete current.deleted_at;
+  trash.splice(trash.indexOf(current),1); courses.push(current);
+  dirty=true; render(); };
+$("purgeBtn").onclick=()=>{
+  if(!current||!trash.includes(current))return;
+  if(!confirm("完全に削除する。戻せぬぞ。"))return;
+  trash.splice(trash.indexOf(current),1); selected.delete(current);
+  current=null; dirty=true; render(); };
+function download(name,data){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],
+    {type:"application/json"}));
+  a.download=name; a.click(); URL.revokeObjectURL(a.href);
+}
+$("save").onclick=()=>{
+  for(const e of courses.concat(trash)){
+    if(!e.key||!e.cal||(!e.trail&&!e.base)){alert("壊れたエントリがある");return;}
+  }
+  download("gt7tui_courses.json",courses);
+  download("gt7tui_courses_trash.json",trash);
+  dirty=false; render();
+};
+window.onbeforeunload=()=>dirty?"未保存の変更がある":undefined;
+render();
+</script>
+</body>
+</html>
