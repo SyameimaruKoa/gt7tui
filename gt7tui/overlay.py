@@ -295,8 +295,9 @@ def _map_cal(frame):
     w = cal[1] - cal[0]; h = cal[3] - cal[2]
     # Closed loop: back near the start after arc length that
     # covers the bbox. GT7 demo courses are all loops.
-    if (length > 1.8 * (w + h)
-            and math.hypot(x - pts[0][0], z - pts[0][1]) < 30):
+    head = pts[:max(3, len(pts) // 10)]
+    if (length > 1.8 * (w + h) and any(
+            math.hypot(x - q[0], z - q[1]) < 30 for q in head)):
         _CAL = cal
         _save_course(_TRAIL, cal)
         return _CAL
