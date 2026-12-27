@@ -436,7 +436,7 @@ class CourseStore:
         if len(trail) < 30:
             return None
         bb = bbox(trail)
-        if bb[1] - bb[0] > 6000 or bb[3] - bb[2] > 6000:
+        if bb[1] - bb[0] > 12000 or bb[3] - bb[2] > 12000:
             # No single layout spans this: stitched across
             # courses during transitions.
             self.pending_partial = trail
