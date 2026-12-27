@@ -26,6 +26,7 @@ _DISP = {"frozen": False, "since": 0.0, "trail": [],
          "cands": [], "cand_since": 0.0, "cal": None}
 _SIG = None
 _SIG_SINCE = 0.0
+_MAP_JSON = ''
 
 
 def _map_fields(frame):
@@ -134,6 +135,8 @@ def _map_sampler(store):
                 "map_trail": trail,
                 "map_candidates": cands,
             }
+            global _MAP_JSON
+            _MAP_JSON = json.dumps(_MAP_CACHE)[1:-1]
         except Exception:
             import traceback
             with open("gt7tui_debug.log", "a",
@@ -774,7 +777,14 @@ def start_overlay(store, port: int) -> ThreadingHTTPServer:
         def do_GET(self):
             path = self.path.split("?", 1)[0]
             if path == "/data":
-                body = json.dumps(overlay_data(store.snapshot())).encode()
+                data = overlay_data(store.snapshot())
+                for k in ("map_cal", "map_frozen", "map_trail",
+                          "map_candidates"):
+                    data.pop(k, None)
+                body = json.dumps(data).encode()
+                if _MAP_JSON and not data.get("waiting"):
+                    body = (body[:-1] + b"," +
+                            _MAP_JSON.encode() + b"}")
                 ctype = "application/json"
             elif path in _PAGES:
                 body = _PAGES[path]
