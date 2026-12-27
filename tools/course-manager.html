@@ -49,13 +49,18 @@ tr.sel{background:#2c3e63} tr{cursor:pointer}
 <button id="trashBtn">ゴミ箱へ</button>
 <button id="restoreBtn">復元</button>
 <button id="purgeBtn">完全削除</button>
+<br>
+<label>点範囲 <input id="rangeFrom" type="number" size="5">〜<input id="rangeTo" type="number" size="5"></label>
+<button id="cutBtn">範囲を除去</button>
+<button id="spikeBtn">尖り（ゴミ点）を自動除去</button>
+<button id="undoBtn">元に戻す</button>
 <span id="detail"></span>
 </div>
 </div>
 </main>
 <script>
 "use strict";
-let courses=[], trash=[], selected=new Set(), current=null, dirty=false;
+let courses=[], trash=[], selected=new Set(), current=null, dirty=false, undoStack=[];
 const $=id=>document.getElementById(id);
 const keyStr=k=>(k||[]).join(",");
 function findBase(e,list){return list.find(c=>c.trail&&keyStr(c.key)===keyStr(e.base));}
@@ -186,6 +191,46 @@ $("purgeBtn").onclick=()=>{
   if(!confirm("完全に削除する。戻せぬぞ。"))return;
   trash.splice(trash.indexOf(current),1); selected.delete(current);
   current=null; dirty=true; render(); };
+function snapshot(){undoStack.push(JSON.stringify({courses,trash}));}
+$("undoBtn").onclick=()=>{
+  const prev=undoStack.pop(); if(!prev)return;
+  const d=JSON.parse(prev); courses=d.courses; trash=d.trash;
+  current=null; selected.clear(); dirty=true; render();};
+function editableTrail(){
+  if(!current)return null;
+  if(!current.trail){alert("差分エントリは直接手直しできぬ。基礎側を直せ。");return null;}
+  return current.trail;
+}
+function afterEdit(){
+  const t=current.trail;
+  const xs=t.map(q=>q[0]),zs=t.map(q=>q[1]),ys=t.map(q=>q[2]);
+  current.cal=[Math.min(...xs),Math.max(...xs),Math.min(...zs),
+    Math.max(...zs),Math.min(...ys),Math.max(...ys)];
+  let len=0; for(let i=1;i<t.length;i++){const d=dist(t[i-1],t[i]); if(d<=300)len+=d;}
+  current.key=[Math.round(current.cal[1]-current.cal[0]),
+    Math.round(current.cal[3]-current.cal[2]),Math.round(len),
+    Math.round(current.cal[5]-current.cal[4])];
+  dirty=true; render();
+}
+$("cutBtn").onclick=()=>{
+  const t=editableTrail(); if(!t)return;
+  const a=+$("rangeFrom").value,b=+$("rangeTo").value;
+  if(!(a>=0&&b>=a&&b<t.length)){alert("範囲が不正じゃ");return;}
+  snapshot();
+  current.trail=t.slice(0,a).concat(t.slice(b+1));
+  afterEdit();};
+$("spikeBtn").onclick=()=>{
+  const t=editableTrail(); if(!t)return;
+  snapshot();
+  // A garbage point jumps away from both neighbours
+  // while the neighbours themselves are close.
+  const kept=t.filter((q,i)=>{
+    const prev=t[(i-1+t.length)%t.length],next=t[(i+1)%t.length];
+    return !(dist(q,prev)>80&&dist(q,next)>80&&dist(prev,next)<80);
+  });
+  alert(`${t.length-kept.length}点を除去した`);
+  current.trail=kept;
+  afterEdit();};
 function download(name,data){
   const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],
