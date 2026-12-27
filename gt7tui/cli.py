@@ -43,6 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--refresh-hz", type=float, default=None, help="UI refresh rate upper bound in Hz (default: 20.0)")
     parser.add_argument("--stream", action="store_true", help="Stream/always-on mode: overview only, no tab bar or footer, fixed layout")
     parser.add_argument("--overlay", type=int, nargs="?", const=8777, default=None, metavar="PORT", help="OBS browser-source overlays on http://127.0.0.1:PORT/overlay (also /overlay/21-9, /overlay/4-3)")
+    parser.add_argument("--tui", action="store_true", help="Run the TUI as well (default with --overlay: overlay only, no TUI)")
     parser.add_argument("--version", action="store_true", help="Show version and exit")
     return parser
 
@@ -105,9 +106,58 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help(sys.stdout)
         return 2
 
+    if cfg.overlay_port and not args.tui:
+        # Overlay and TUI are never used together: skip
+        # Textual entirely and just feed the overlay.
+        return run_overlay_only(cfg)
+
     from .tui.app import run_app
 
     run_app(cfg)
+    return 0
+
+
+def run_overlay_only(cfg) -> int:
+    import time
+
+    from .core.state import StateStore
+    from .overlay import start_overlay
+
+    store = StateStore()
+    start_overlay(store, cfg.overlay_port)
+    source = None
+    if cfg.mode == "demo":
+        from .core.demo import DemoSource
+
+        source = DemoSource(store, refresh_hz=cfg.refresh_hz)
+    elif cfg.mode == "replay":
+        from .core.replay import ReplaySource
+
+        source = ReplaySource(cfg.replay_path, store,
+                              speed=cfg.replay_speed)
+    else:
+        from .core.receiver import LiveReceiver
+
+        source = LiveReceiver(
+            ps_ip=cfg.ps_ip,
+            bind=cfg.bind,
+            recv_port=cfg.recv_port,
+            send_port=cfg.send_port,
+            timeout=cfg.timeout,
+            heartbeat_interval_packets=cfg.heartbeat_interval_packets,
+            store=store,
+            record_path=cfg.record_path,
+            heartbeat=cfg.heartbeat,
+        )
+    source.start()
+    print(f"gt7tui overlay only: http://127.0.0.1:{cfg.overlay_port}/overlay")
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        source.stop()
     return 0
 
 
