@@ -46,6 +46,7 @@ def _is_auto(frame):
 
 def _map_sampler(store):
     global _MAP_CACHE
+    auto_since = None
     while True:
         time.sleep(0.2)
         try:
@@ -58,6 +59,13 @@ def _map_sampler(store):
             # Course learning is demo-only: the user's own
             # driving is never saved as course data.
             if not _is_auto(frame):
+                auto_since = None
+                continue
+            # No learning for the first 3 s of demo
+            # driving: the transition frames are garbage.
+            if auto_since is None:
+                auto_since = time.time()
+            if time.time() - auto_since < 3.0:
                 continue
             _before = (len(_COURSES.trail), _COURSES.frozen,
                        len(_COURSES.episode_trail),
