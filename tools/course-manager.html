@@ -98,7 +98,21 @@ function viewList(){
     : s==="length"?(b.key[2]-a.key[2])
     : s==="points"?(stats(b).t.length-stats(a).t.length)
     : stats(b).gaps-stats(a).gaps);
-  return list;
+  // Group diffs under their base entry.
+  const grouped=[],used=new Set();
+  for(const e of list){
+    if(used.has(e))continue;
+    if(e.trail){
+      grouped.push(e);used.add(e);
+      for(const d of list){
+        if(!used.has(d)&&!d.trail&&keyStr(d.base)===keyStr(e.key)){
+          grouped.push(d);used.add(d);
+        }
+      }
+    }
+  }
+  for(const e of list)if(!used.has(e))grouped.push(e);
+  return grouped;
 }
 function render(){
   const rows=$("rows"); rows.innerHTML="";
@@ -106,7 +120,7 @@ function render(){
     const st=stats(e), tr=document.createElement("tr");
     if(e===current)tr.className="sel";
     tr.innerHTML=`<td><input type="checkbox" ${selected.has(e)?"checked":""}></td>
-<td>${e.name||"未命名"}</td>
+<td>${e.trail?"":"&nbsp;&nbsp;&nbsp;└ "}${e.name||"未命名"}</td>
 <td><span class="tag">${e.partial?"部分":"完成"}</span>
 <span class="tag">${e.trail?"基礎":"差分"}</span></td>
 <td>${e.key[0]}×${e.key[1]}</td><td>${e.key[2]}m</td><td>${e.key[3]}m</td>
