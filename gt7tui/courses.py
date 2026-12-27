@@ -53,21 +53,29 @@ def clean_trail(trail):
 
 
 def dist_to_trail(x, z, trail, y):
-    best = 1e18
+    best2 = 1e36
     pts = [q for q in trail if q]
     for a, b in zip(pts, pts[1:]):
         dx, dz = b[0] - a[0], b[1] - a[1]
         dy = b[2] - a[2]
         denom = dx * dx + dz * dz + dy * dy
-        t = 0.0 if denom == 0 else max(0.0, min(1.0,
-            ((x - a[0]) * dx + (z - a[1]) * dz
-             + (y - a[2]) * dy) / denom))
-        best = min(best, math.hypot(
-            x - (a[0] + t * dx), z - (a[1] + t * dz),
-            y - (a[2] + t * dy)))
+        if denom == 0:
+            t = 0.0
+        else:
+            t = ((x - a[0]) * dx + (z - a[1]) * dz
+                 + (y - a[2]) * dy) / denom
+            t = 0.0 if t < 0.0 else 1.0 if t > 1.0 else t
+        ex = x - (a[0] + t * dx)
+        ez = z - (a[1] + t * dz)
+        ey = y - (a[2] + t * dy)
+        d2 = ex * ex + ez * ez + ey * ey
+        if d2 < best2:
+            best2 = d2
+            if best2 < 0.25:
+                break
     if len(pts) == 1:
-        best = _dist((x, z, y), pts[0])
-    return best
+        return _dist((x, z, y), pts[0])
+    return math.sqrt(best2)
 
 
 def sparse(trail, limit=200):
@@ -312,10 +320,21 @@ class CourseStore:
         return []
 
     def _write(self):
+        # Round coordinates once: full float repr made the
+        # file 1.5 MB and each dump ~0.6 s of CPU.
+        for e in self.courses:
+            if e.get("_rounded"):
+                continue
+            for seg in [e] + list(e.get("diff") or []):
+                if seg.get("trail"):
+                    seg["trail"] = [[round(v, 1) for v in q]
+                                     for q in seg["trail"]]
+            e["_rounded"] = True
         tmp = self.path + ".tmp"
         try:
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(self.courses, f)
+                json.dump(self.courses, f,
+                          separators=(",", ":"))
             os.replace(tmp, self.path)
             self.dirty = False
             self.last_write = self.clock()
