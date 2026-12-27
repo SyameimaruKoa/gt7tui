@@ -435,6 +435,12 @@ class CourseStore:
         trail = close_loop(list(trail))
         if len(trail) < 30:
             return None
+        bb = bbox(trail)
+        if bb[1] - bb[0] > 6000 or bb[3] - bb[2] > 6000:
+            # No single layout spans this: stitched across
+            # courses during transitions.
+            self.pending_partial = trail
+            return None
         if max((_dist(a, b) for a, b in zip(trail, trail[1:])),
                default=0) > 300:
             # A jump no packet loss explains: stitched
